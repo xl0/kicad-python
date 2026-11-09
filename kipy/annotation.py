@@ -42,7 +42,7 @@ class ForwardAnnotationSettings(Wrapper):
         self,
         proto: annotation_commands_pb2.ForwardAnnotationSettings | None = None,
         proto_ref: annotation_commands_pb2.ForwardAnnotationSettings | None = None,
-    ):
+    ) -> None:
         self._proto = (
             proto_ref
             if proto_ref is not None
@@ -57,7 +57,7 @@ class ForwardAnnotationSettings(Wrapper):
         return self._proto.match_mode
 
     @match_mode.setter
-    def match_mode(self, mode: annotation_commands_pb2.AnnotationMatchMode.ValueType):
+    def match_mode(self, mode: annotation_commands_pb2.AnnotationMatchMode.ValueType) -> None:
         self._proto.match_mode = mode
 
     @property
@@ -66,7 +66,7 @@ class ForwardAnnotationSettings(Wrapper):
         return self._proto.dry_run
 
     @dry_run.setter
-    def dry_run(self, value: bool):
+    def dry_run(self, value: bool) -> None:
         self._proto.dry_run = value
 
     @property
@@ -75,7 +75,7 @@ class ForwardAnnotationSettings(Wrapper):
         return self._proto.delete_extra_footprints
 
     @delete_extra_footprints.setter
-    def delete_extra_footprints(self, value: bool):
+    def delete_extra_footprints(self, value: bool) -> None:
         self._proto.delete_extra_footprints = value
 
     @property
@@ -84,7 +84,7 @@ class ForwardAnnotationSettings(Wrapper):
         return self._proto.update_footprints
 
     @update_footprints.setter
-    def update_footprints(self, value: bool):
+    def update_footprints(self, value: bool) -> None:
         self._proto.update_footprints = value
 
     @property
@@ -93,7 +93,7 @@ class ForwardAnnotationSettings(Wrapper):
         return self._proto.transfer_groups
 
     @transfer_groups.setter
-    def transfer_groups(self, value: bool):
+    def transfer_groups(self, value: bool) -> None:
         self._proto.transfer_groups = value
 
     @property
@@ -102,7 +102,7 @@ class ForwardAnnotationSettings(Wrapper):
         return self._proto.override_locks
 
     @override_locks.setter
-    def override_locks(self, value: bool):
+    def override_locks(self, value: bool) -> None:
         self._proto.override_locks = value
 
     @property
@@ -111,7 +111,7 @@ class ForwardAnnotationSettings(Wrapper):
         return self._proto.update_fields
 
     @update_fields.setter
-    def update_fields(self, value: bool):
+    def update_fields(self, value: bool) -> None:
         self._proto.update_fields = value
 
     @property
@@ -120,7 +120,7 @@ class ForwardAnnotationSettings(Wrapper):
         return self._proto.remove_extra_fields
 
     @remove_extra_fields.setter
-    def remove_extra_fields(self, value: bool):
+    def remove_extra_fields(self, value: bool) -> None:
         self._proto.remove_extra_fields = value
 
 
@@ -134,7 +134,7 @@ class BackAnnotationSettings(Wrapper):
         self,
         proto: annotation_commands_pb2.BackAnnotationSettings | None = None,
         proto_ref: annotation_commands_pb2.BackAnnotationSettings | None = None,
-    ):
+    ) -> None:
         self._proto = (
             proto_ref
             if proto_ref is not None
@@ -151,7 +151,9 @@ class BackAnnotationSettings(Wrapper):
         return self._proto.reference_mode
 
     @reference_mode.setter
-    def reference_mode(self, mode: annotation_commands_pb2.BackAnnotationReferenceMode.ValueType):
+    def reference_mode(
+        self, mode: annotation_commands_pb2.BackAnnotationReferenceMode.ValueType
+    ) -> None:
         self._proto.reference_mode = mode
 
     @property
@@ -160,7 +162,7 @@ class BackAnnotationSettings(Wrapper):
         return self._proto.dry_run
 
     @dry_run.setter
-    def dry_run(self, value: bool):
+    def dry_run(self, value: bool) -> None:
         self._proto.dry_run = value
 
     @property
@@ -169,7 +171,7 @@ class BackAnnotationSettings(Wrapper):
         return self._proto.update_footprints
 
     @update_footprints.setter
-    def update_footprints(self, value: bool):
+    def update_footprints(self, value: bool) -> None:
         self._proto.update_footprints = value
 
     @property
@@ -178,7 +180,7 @@ class BackAnnotationSettings(Wrapper):
         return self._proto.update_values
 
     @update_values.setter
-    def update_values(self, value: bool):
+    def update_values(self, value: bool) -> None:
         self._proto.update_values = value
 
     @property
@@ -187,7 +189,7 @@ class BackAnnotationSettings(Wrapper):
         return self._proto.update_net_names
 
     @update_net_names.setter
-    def update_net_names(self, value: bool):
+    def update_net_names(self, value: bool) -> None:
         self._proto.update_net_names = value
 
     @property
@@ -196,7 +198,7 @@ class BackAnnotationSettings(Wrapper):
         return self._proto.update_attributes
 
     @update_attributes.setter
-    def update_attributes(self, value: bool):
+    def update_attributes(self, value: bool) -> None:
         self._proto.update_attributes = value
 
     @property
@@ -205,7 +207,7 @@ class BackAnnotationSettings(Wrapper):
         return self._proto.update_other_fields
 
     @update_other_fields.setter
-    def update_other_fields(self, value: bool):
+    def update_other_fields(self, value: bool) -> None:
         self._proto.update_other_fields = value
 
     @property
@@ -214,7 +216,7 @@ class BackAnnotationSettings(Wrapper):
         return self._proto.prefer_unit_swaps
 
     @prefer_unit_swaps.setter
-    def prefer_unit_swaps(self, value: bool):
+    def prefer_unit_swaps(self, value: bool) -> None:
         self._proto.prefer_unit_swaps = value
 
     @property
@@ -223,5 +225,5 @@ class BackAnnotationSettings(Wrapper):
         return self._proto.prefer_pin_swaps
 
     @prefer_pin_swaps.setter
-    def prefer_pin_swaps(self, value: bool):
+    def prefer_pin_swaps(self, value: bool) -> None:
         self._proto.prefer_pin_swaps = value
