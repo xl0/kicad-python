@@ -187,11 +187,15 @@ class Vector2(Wrapper):
 class Vector3D(Wrapper):
     """Wraps a kiapi.common.types.Vector3D"""
 
-    def __init__(self, proto: types.Vector3D | None = None):
-        self._proto = types.Vector3D()
+    def __init__(
+        self,
+        proto: types.Vector3D | Wrapper | None = None,
+        proto_ref: types.Vector3D | None = None,
+    ):
+        self._proto = proto_ref if proto_ref is not None else types.Vector3D()
 
         if proto is not None:
-            self._proto.CopyFrom(proto)
+            self._proto.CopyFrom(proto.proto if isinstance(proto, Wrapper) else proto)
 
     def __repr__(self):
         return f"Vector3D({self.x}, {self.y}, {self.z})"
