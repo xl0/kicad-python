@@ -51,6 +51,11 @@ def pre_build():
 def build(setup_kwargs):
     pre_build()
 
+    # poetry-core renders missing values as the literal string "None" in the
+    # generated setup.py, which produces invalid "Author-email: None" metadata.
+    for key in ("author_email", "maintainer", "maintainer_email"):
+        setup_kwargs[key] = None
+
     # Poetry assumes we want a targeted build since we have a build script,
     # but there is no way to specify that we actually want to build for any
     # in the pyproject.toml file :/

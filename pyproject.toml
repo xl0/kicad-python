@@ -3,7 +3,7 @@ name = "kicad-python"
 version = "0.9.0.dev0"
 description = "KiCad API Python Bindings"
 authors = [
-    { name = "The KiCad Development Team", email = "none@email.invalid" },
+    { name = "The KiCad Development Team" },
 ]
 license = "MIT"
 readme = "README.md"
