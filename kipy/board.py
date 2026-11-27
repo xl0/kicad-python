@@ -1089,7 +1089,7 @@ class Board(EditorCommandsHandler["BoardItem"], VariantsCommandHandler):
         return JobResult(self._kicad.send(command, jobs_pb2.RunJobResponse))
 
     def _item_from_message(self, message: Any) -> BoardItem:
-        """Converts an unwrapped protobuf message into a concrete board item wrapper"""
+        """Converts a packed protobuf message into a concrete board item wrapper"""
         return self._to_concrete_items([unwrap(message)])[0]
 
     def _to_concrete_items(self, items: Sequence[Wrapper]) -> list[BoardItem]:

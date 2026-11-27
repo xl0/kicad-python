@@ -129,7 +129,7 @@ class Schematic(EditorCommandsHandler["SchematicItem"], VariantsCommandHandler):
         return self._doc.project.name + ".kicad_sch"
 
     def _item_from_message(self, message: Any) -> SchematicItem:
-        """Converts an unwrapped protobuf message into a concrete schematic item wrapper"""
+        """Converts a packed protobuf message into a concrete schematic item wrapper"""
         item = cast(SchematicItem, unwrap(message))
         if isinstance(item, Group):
             item._item_resolver = self.get_items_by_id

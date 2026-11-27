@@ -33,7 +33,7 @@ from kipy.common_types import Commit
 from kipy.errors import ApiError
 from kipy.proto.common.commands import editor_commands_pb2, project_commands_pb2
 from kipy.proto.common.types import KIID, DocumentSpecifier, KiCadObjectType, base_types_pb2
-from kipy.util import pack_any, unpack_any
+from kipy.util import pack_any
 from kipy.wrapper import Item, Wrapper
 
 _ItemT_co = TypeVar("_ItemT_co", bound=Item, covariant=True)
@@ -45,14 +45,14 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
 
     Subclasses must provide ``_kicad`` (a :class:`KiCadClient`), ``_doc`` (the
     :class:`DocumentSpecifier` of the open document), and ``_item_from_message``, which
-    converts a generic unwrapped message into the document's concrete type.
+    converts a generic packed message into the document's concrete type.
     """
 
     _kicad: KiCadClient
     _doc: DocumentSpecifier
 
     def _item_from_message(self, message: Any) -> _ItemT_co:
-        """Converts an unwrapped protobuf message into a concrete item wrapper"""
+        """Converts a packed protobuf message into a concrete item wrapper"""
         raise NotImplementedError
 
     def save(self):
@@ -140,7 +140,7 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
                     f"{status.error_message} ({editor_commands_pb2.ItemStatusCode.Name(status.code)})"
                 )
             else:
-                results.append(self._item_from_message(unpack_any(result.item)))
+                results.append(self._item_from_message(result.item))
 
         if len(failures) > 0:
             raise ApiError(f"Failed to create items: {'; '.join(failures)}")
@@ -225,7 +225,7 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
                     f"{status.error_message} ({editor_commands_pb2.ItemStatusCode.Name(status.code)})"
                 )
             else:
-                results.append(self._item_from_message(unpack_any(result.item)))
+                results.append(self._item_from_message(result.item))
 
         if len(failures) > 0:
             raise ApiError(f"Failed to update items: {'; '.join(failures)}")
