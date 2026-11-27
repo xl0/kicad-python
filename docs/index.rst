@@ -20,4 +20,5 @@ and merge requests to enhance the documentation are welcome.
    project
    schematic
    board
+   annotation
    utilities

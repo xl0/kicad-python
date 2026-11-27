@@ -39,6 +39,7 @@ if sys.version_info >= (3, 11):
 else:
     from typing_extensions import Self
 
+from kipy.annotation import BackAnnotationSettings, ForwardAnnotationSettings
 from kipy.board import Board
 from kipy.board_types import Footprint
 from kipy.client import ApiError, KiCadClient
@@ -57,6 +58,7 @@ from kipy.project import Project
 from kipy.proto.board import board_types_pb2
 from kipy.proto.common import commands
 from kipy.proto.common.commands import (
+    annotation_commands_pb2,
     base_commands_pb2,
     editor_commands_pb2,
     library_commands_pb2,
@@ -662,7 +664,89 @@ class KiCad:
 
             time.sleep(interval_ms / 1000.0)
 
-    # Utility functions
+    def update_board_from_schematic(
+        self,
+        settings: ForwardAnnotationSettings | None = None,
+        board: DocumentSpecifier | None = None,
+        schematic: DocumentSpecifier | None = None,
+    ) -> annotation_commands_pb2.ForwardAnnotationResponse:
+        """Updates a board from its schematic.
+
+        Both documents must be open in the same project.  If not given, the first open board
+        and the first open schematic are used.  Set ``settings.dry_run`` to report the changes
+        without applying them.
+
+        :param settings: options controlling the update; leave unset to match by UUID and
+            apply no optional changes
+        :param board: the board to update
+        :param schematic: the schematic to read
+        :return: the update counts and report
+
+        .. versionadded:: 0.10.0 (KiCad 11.0)
+        """
+        board_document = self._resolve_document(DocumentType.DOCTYPE_PCB, board, "board")
+        schematic_document = self._resolve_document(
+            DocumentType.DOCTYPE_SCHEMATIC, schematic, "schematic"
+        )
+
+        command = annotation_commands_pb2.UpdateBoardFromSchematic()
+        command.board.CopyFrom(board_document)
+        command.schematic.CopyFrom(schematic_document)
+
+        if settings is not None:
+            command.settings.CopyFrom(settings.proto)
+
+        return self._client.send(command, annotation_commands_pb2.ForwardAnnotationResponse)
+
+    def update_schematic_from_board(
+        self,
+        settings: BackAnnotationSettings | None = None,
+        schematic: DocumentSpecifier | None = None,
+        board: DocumentSpecifier | None = None,
+    ) -> annotation_commands_pb2.BackAnnotationResponse:
+        """Updates a schematic from its board.
+
+        Both documents must be open in the same project.  If not given, the first open
+        schematic and the first open board are used.  At least one update option must be
+        enabled in ``settings``.
+
+        :param settings: options controlling the update
+        :param schematic: the schematic to update
+        :param board: the board to read
+        :return: the update counts and report
+
+        .. versionadded:: 0.10.0 (KiCad 11.0)
+        """
+        schematic_document = self._resolve_document(
+            DocumentType.DOCTYPE_SCHEMATIC, schematic, "schematic"
+        )
+        board_document = self._resolve_document(DocumentType.DOCTYPE_PCB, board, "board")
+
+        command = annotation_commands_pb2.UpdateSchematicFromBoard()
+        command.schematic.CopyFrom(schematic_document)
+        command.board.CopyFrom(board_document)
+
+        if settings is not None:
+            command.settings.CopyFrom(settings.proto)
+
+        return self._client.send(command, annotation_commands_pb2.BackAnnotationResponse)
+
+    def _resolve_document(
+        self,
+        doc_type: DocumentType.ValueType,
+        document: DocumentSpecifier | None,
+        description: str,
+    ) -> DocumentSpecifier:
+        """Returns ``document`` if present, or else the first open document of type ``doc_type``"""
+        if document is not None:
+            return document
+
+        documents = self.get_open_documents(doc_type)
+
+        if not documents:
+            raise ApiError(f"No {description} is open in KiCad")
+
+        return documents[0]
 
     def get_text_extents(self, text: Text) -> Box2:
         """Returns the bounding box of the given text object"""
