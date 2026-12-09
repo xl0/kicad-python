@@ -228,6 +228,21 @@ def _validate_plugin_data(root: Path, plugin: dict[str, Any], report: Validation
                 "entrypoint file",
             )
 
+        entrypoints = action.get("entrypoints")
+
+        if isinstance(entrypoints, dict):
+            for platform, platform_entrypoint in entrypoints.items():
+                if not isinstance(platform_entrypoint, str) or platform_entrypoint.strip() == "":
+                    continue
+
+                _validate_file_path(
+                    root,
+                    platform_entrypoint,
+                    report,
+                    f"{prefix}:entrypoints:{platform}",
+                    "entrypoint file",
+                )
+
         for key in ("icons-light", "icons-dark"):
             icons = action.get(key)
             if not isinstance(icons, list):
