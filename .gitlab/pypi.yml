@@ -1,0 +1,44 @@
+build-nightly-package:
+  stage: publish
+  image: $DEFAULT_FEDORA_IMAGE
+  needs:
+    - build
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  before_script:
+    - git submodule update --init --recursive --depth 1
+    - dnf install -y pipx python3-virtualenv
+    - pipx ensurepath
+    - pipx install poetry
+  script:
+    - export PATH="/root/.local/bin:$PATH"
+    - NIGHTLY_VERSION=$(python3 tools/nightly.py prepare --repo-root . --name kicad-python-nightly --created-at "$CI_PIPELINE_CREATED_AT" --pipeline-iid "$CI_PIPELINE_IID" --commit "$CI_COMMIT_SHA")
+    - poetry build --format wheel
+    - rm -rf build
+    - poetry build --format sdist
+    - find dist -type f -name '*.whl' ! -name '*-py3-none-any.whl' -delete
+    - python3 tools/nightly.py verify --dist-dir dist --name kicad-python-nightly --version "$NIGHTLY_VERSION" --commit "$CI_COMMIT_SHA"
+  artifacts:
+    paths:
+      - dist/*.whl
+      - dist/*.tar.gz
+    expire_in: 1 week
+
+publish-nightly:
+  stage: publish
+  image: python:3.12-slim-bookworm
+  needs:
+    - build-nightly-package
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  variables:
+    GIT_STRATEGY: none
+  environment:
+    name: pypi-nightly
+  id_tokens:
+    PYPI_ID_TOKEN:
+      aud: pypi
+  before_script:
+    - python -m pip install --disable-pip-version-check "twine>=6.1,<7"
+  script:
+    - twine upload --non-interactive --skip-existing dist/*
