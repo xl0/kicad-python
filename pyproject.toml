@@ -39,8 +39,8 @@ packages = [
     { include = "kipy" },
 ]
 include = [
-    "**/kipy/**/*.py",
-    "**/kipy/**/*.pyi",
+    "kipy/**/*.py",
+    "kipy/**/*.pyi",
     "kipy/packaging/schemas/*.json",
 ]
 
