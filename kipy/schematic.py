@@ -360,6 +360,26 @@ class Schematic(EditorCommandsHandler["SchematicItem"], VariantsCommandHandler):
         with the root sheet."""
         yield from self.get_hierarchy()
 
+    def focus_on_items(
+        self,
+        items: SchematicItem | Sequence[SchematicItem],
+        margin: int | None = None,
+        sheet_path: SheetPath | SheetInstance | None = None,
+    ) -> None:
+        """Pans and zooms the schematic view to fit the given item or items.
+
+        Only available when connected to a GUI KiCad instance.  The items must all be
+        on a single sheet.
+
+        :param items: The item or items to fit in the view
+        :param margin: Optional margin to add around the items' bounding box, in nanometers
+        :param sheet_path: Optional sheet to scope the request to.  If not provided, the
+            sheet this Schematic is bound to is used (see :meth:`Schematic.for_sheet`).
+
+        .. versionadded:: 0.x.0 (KiCad 11)
+        """
+        self._focus_on_items(items, self._spec(sheet_path), margin)
+
     def hit_test(self, item: SchematicItem, position: Vector2, tolerance: int = 0) -> bool:
         """Performs a hit test on a schematic item at a given position."""
         command = HitTest()

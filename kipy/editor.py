@@ -354,6 +354,43 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
         command.header.document.CopyFrom(self._doc)
         self._kicad.send(command, Empty)
 
+    def focus_on_items(
+        self,
+        items: _ItemT_co | Sequence[_ItemT_co],
+        margin: int | None = None,
+    ) -> None:
+        """Pans and zooms the editor view to fit the given item or items.
+
+        Only available when connected to a GUI KiCad instance.  The items must all be in
+        this document; for schematics they must also all be on the same sheet (see
+        :meth:`Schematic.focus_on_items` or :meth:`Schematic.for_sheet`).
+
+        :param items: The item or items to fit in the view
+        :param margin: Optional margin to add around the items' bounding box, in nanometers
+
+        .. versionadded:: 0.x.0 (KiCad 11)
+        """
+        self._focus_on_items(items, self._doc, margin)
+
+    def _focus_on_items(
+        self,
+        items: _ItemT_co | Sequence[_ItemT_co],
+        document: DocumentSpecifier,
+        margin: int | None = None,
+    ) -> None:
+        command = editor_commands_pb2.FocusOnItems()
+        command.document.CopyFrom(document)
+
+        if isinstance(items, Item):
+            command.items.append(items.id)
+        else:
+            command.items.extend(item.id for item in items)
+
+        if margin is not None:
+            command.margin.value_nm = margin
+
+        self._kicad.send(command, Empty)
+
     def is_document_modified(self) -> bool:
         """Returns true if this document has been modified (either interactively or by the API)
         since it was last saved.
