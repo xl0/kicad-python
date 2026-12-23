@@ -18,33 +18,44 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-from typing import TypeVar
+from typing import ClassVar, TypeVar
 
 import pynng
 from google.protobuf.message import Message
 
 from kipy.errors import ApiError, ConnectionError
-from kipy.proto.common import ApiRequest, ApiResponse, ApiStatusCode
+from kipy.proto.common import ApiCapability, ApiRequest, ApiResponse, ApiStatusCode
 
 
 class KiCadClient:
+    # Capabilities this version of kicad-python understands and advertises to KiCad.
+    SUPPORTED_CAPABILITIES: ClassVar[frozenset[ApiCapability.ValueType]] = frozenset()
+
     def __init__(
-        self, socket_path: str, client_name: str, kicad_token: str, timeout_ms: int
+        self,
+        socket_path: str,
+        client_name: str,
+        kicad_token: str,
+        timeout_ms: int,
     ) -> None:
         self._socket_path = socket_path
         self._client_name = client_name
         self._kicad_token = kicad_token
         self._timeout_ms = timeout_ms
         self._connected = False
+        self._active_capabilities: set[ApiCapability.ValueType] = set()
 
     def close(self) -> None:
         if self._connected:
             self._conn.close()
             self._connected = False
+        self._active_capabilities.clear()
 
     def _connect(self) -> None:
         if self._connected:
             self._conn.close()
+
+        self._active_capabilities.clear()
 
         try:
             self._conn: pynng.Req0 = pynng.Req0(
@@ -62,6 +73,19 @@ class KiCadClient:
     def connected(self) -> bool:
         return self._connected
 
+    @property
+    def active_capabilities(self) -> frozenset[ApiCapability.ValueType]:
+        """Capabilities KiCad accepted for the most recent request/reply exchange.
+
+        Empty when the connected server does not support capabilities or before any exchange
+        has taken place.
+        """
+        return frozenset(self._active_capabilities)
+
+    def is_capability_active(self, capability: ApiCapability.ValueType) -> bool:
+        """Returns True if the server activated the given capability for the most recent exchange."""
+        return capability in self._active_capabilities
+
     R = TypeVar("R", bound=Message)
 
     def send(self, command: Message, response_type: type[R]) -> R:
@@ -72,21 +96,32 @@ class KiCadClient:
         envelope.message.Pack(command)
         envelope.header.kicad_token = self._kicad_token
         envelope.header.client_name = self._client_name
+        envelope.header.client_capabilities.extend(
+            sorted(
+                capability
+                for capability in self.SUPPORTED_CAPABILITIES
+                if capability != ApiCapability.AC_UNSPECIFIED
+            )
+        )
 
         try:
             self._conn.send(envelope.SerializeToString())
         except pynng.exceptions.NNGException as e:
             self._connected = False
+            self._active_capabilities.clear()
             raise ConnectionError(f"Failed to send command to KiCad: {e}") from None
 
         try:
             reply_data = self._conn.recv_msg()
         except pynng.exceptions.NNGException as e:
             self._connected = False
+            self._active_capabilities.clear()
             raise ConnectionError(f"Error receiving reply from KiCad: {e}") from None
 
         reply = ApiResponse()
         reply.ParseFromString(reply_data.bytes)
+
+        self._active_capabilities = set(reply.header.active_capabilities)
 
         if reply.status.status == ApiStatusCode.AS_OK:
             response = response_type()

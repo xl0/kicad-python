@@ -20,6 +20,7 @@
 
 # flake8: noqa
 
+from .capabilities_pb2 import *
 from .envelope_pb2 import *
 from .types import *
 from .commands import *
