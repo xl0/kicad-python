@@ -31,7 +31,7 @@ import time
 from collections.abc import Sequence
 from tempfile import gettempdir
 from types import TracebackType
-from typing import cast
+from typing import Any, cast
 
 from google.protobuf.empty_pb2 import Empty
 
@@ -48,11 +48,14 @@ from kipy.common_types import (
     CompoundShape,
     LibraryIdentifier,
     LibraryStatus,
+    LibraryTable,
+    LibraryTableEntry,
     PathType,
     Text,
     TextBox,
 )
 from kipy.errors import FutureVersionError, LibraryCommandError
+from kipy.footprint import FootprintDocument
 from kipy.geometry import Box2
 from kipy.kicad_api_version import KICAD_API_VERSION
 from kipy.project import Project
@@ -65,7 +68,12 @@ from kipy.proto.common.commands import (
     library_commands_pb2,
     project_commands_pb2,
 )
-from kipy.proto.common.types import DocumentSpecifier, DocumentType, base_types_pb2
+from kipy.proto.common.types import (
+    DocumentSpecifier,
+    DocumentType,
+    base_types_pb2,
+    library_types_pb2,
+)
 
 # Re-exported protobuf enum types
 from kipy.proto.common.types.library_types_pb2 import (
@@ -78,6 +86,7 @@ from kipy.proto.schematic import schematic_types_pb2
 from kipy.schematic import Schematic
 from kipy.schematic_types import SchematicSymbol
 from kipy.server import KiCadServer, find_kicad_cli
+from kipy.symbol import SymbolDocument
 from kipy.util import unpack_any
 
 _UNKNOWN_API_VERSION = "unknown"
@@ -338,14 +347,44 @@ class KiCad:
         response = self._client.send(command, commands.GetOpenDocumentsResponse)
         return response.documents
 
-    def open_document(self, path: str, type: DocumentType.ValueType) -> DocumentSpecifier:
+    def _apply_document_target(
+        self,
+        command: project_commands_pb2.OpenDocument | project_commands_pb2.CreateDocument,
+        path: str | LibraryIdentifier,
+        type: DocumentType.ValueType,
+    ) -> None:
+        if type in (DocumentType.DOCTYPE_FOOTPRINT, DocumentType.DOCTYPE_SYMBOL):
+            if isinstance(path, LibraryIdentifier):
+                command.library_id.CopyFrom(path.proto)
+            elif isinstance(path, str):
+                library, sep, name = path.partition(":")
+                if not sep or not library or not name:
+                    raise ValueError(
+                        "library item path must be in the format <nickname>:<item name>"
+                    )
+                command.library_id.library_nickname = library
+                command.library_id.entry_name = name
+            else:
+                raise TypeError("footprint and symbol documents require a LibraryIdentifier")
+        else:
+            if not isinstance(path, str):
+                raise TypeError("path must be a string for file-backed documents")
+            command.path = path
+
+    def open_document(
+        self, path: str | LibraryIdentifier, type: DocumentType.ValueType
+    ) -> DocumentSpecifier:
         """In headless mode, opens a document.  Not currently supported for GUI mode.
+
+        For ``DOCTYPE_FOOTPRINT`` and ``DOCTYPE_SYMBOL``, ``path`` is a
+        :class:`LibraryIdentifier` or a ``"Library:Name"`` string naming an existing
+        library item.
 
         .. versionadded:: 0.7.0
         """
         command = project_commands_pb2.OpenDocument()
-        command.path = path
         command.type = type
+        self._apply_document_target(command, path, type)
         response = self._client.send(command, project_commands_pb2.OpenDocumentResponse)
         return response.document
 
@@ -358,18 +397,25 @@ class KiCad:
         command.document.CopyFrom(document)
         self._client.send(command, Empty)
 
-    def create_document(self, path: str, type: DocumentType.ValueType) -> DocumentSpecifier:
+    def create_document(
+        self, path: str | LibraryIdentifier, type: DocumentType.ValueType
+    ) -> DocumentSpecifier:
         """In headless mode, creates a new document.  Not currently supported for GUI mode.
         The new document is created in memory only; call
         :meth:`~kipy.editor.EditorCommandsHandler.save` to persist to disk.
         A project will be created for the document if it doesn't already exist.
         Returns an error if the current document is unsaved: save or revert first.
 
+        For ``DOCTYPE_FOOTPRINT`` and ``DOCTYPE_SYMBOL``, ``path`` is a
+        :class:`LibraryIdentifier` or a ``"Library:Name"`` string naming an item to
+        create in an existing, writable library.  Use :meth:`create_library` first to
+        create the library on disk.
+
         .. versionadded:: 0.x.y (KiCad 11)
         """
         command = project_commands_pb2.CreateDocument()
-        command.path = path
         command.type = type
+        self._apply_document_target(command, path, type)
         response = self._client.send(command, project_commands_pb2.OpenDocumentResponse)
         return response.document
 
@@ -417,6 +463,26 @@ class KiCad:
         doc = docs[0]
         doc.ClearField("sheet_path")
         return Schematic(self._client, doc)
+
+    def get_footprint(self) -> FootprintDocument:
+        """Returns a document wrapper for the open footprint, if one exists
+
+        .. versionadded:: 0.x.0 (KiCad 11.0)
+        """
+        docs = self.get_open_documents(DocumentType.DOCTYPE_FOOTPRINT)
+        if len(docs) == 0:
+            raise ApiError("Expected to be able to retrieve at least one footprint document")
+        return FootprintDocument(self._client, docs[0])
+
+    def get_symbol(self) -> SymbolDocument:
+        """Returns a document wrapper for the open symbol, if one exists
+
+        .. versionadded:: 0.x.0 (KiCad 11.0)
+        """
+        docs = self.get_open_documents(DocumentType.DOCTYPE_SYMBOL)
+        if len(docs) == 0:
+            raise ApiError("Expected to be able to retrieve at least one symbol document")
+        return SymbolDocument(self._client, docs[0])
 
     def get_library_items(
         self, type: LibraryType.ValueType, nicknames: Sequence[str] = ()
@@ -566,6 +632,96 @@ class KiCad:
         response = self._client.send(command, library_commands_pb2.LibraryStatusResponse)
         return [LibraryStatus(entry) for entry in response.libraries]
 
+    def get_library_table(
+        self,
+        type: LibraryType.ValueType,
+        scope: LibraryTableScope.ValueType = LibraryTableScope.LTS_BOTH,
+        substituted: bool = False,
+    ) -> LibraryTable:
+        """Retrieves a library table and its rows
+
+        :param type: The type of library table to query.
+        :param scope: Which table scope(s) to query.  With ``LTS_BOTH``, project rows
+            shadow global rows of the same nickname, and the returned table has no path.
+        :param substituted: If True, expand environment variables in row URIs.
+        :return: The table metadata and its rows.
+        """
+        command = library_commands_pb2.GetLibraryTable()
+        command.type = type
+        command.scope = scope
+        command.substituted = substituted
+        response = self._client.send(command, library_commands_pb2.LibraryTableResponse)
+        return LibraryTable(response.table, [LibraryTableEntry(row) for row in response.rows])
+
+    def _send_library_command(self, command: Any) -> None:
+        status = self._client.send(command, LibraryCommandStatus)
+
+        if status.code != LibraryCommandStatus.Code.LCS_OK:
+            raise LibraryCommandError(status.error_message, code=status.code)
+
+    def add_library_table_entry(
+        self,
+        entry: LibraryTableEntry | library_types_pb2.LibraryTableEntry,
+        scope: LibraryTableScope.ValueType,
+    ) -> None:
+        """Inserts a new row into a library table
+
+        :param entry: The library row to add.  Its type determines the table kind.
+        :param scope: Which table to modify.  ``LTS_BOTH`` is not valid here.
+        :raise: :class:`LibraryCommandError` if the row could not be added (for example,
+            if the nickname already exists or the table is read-only).
+        """
+        command = library_commands_pb2.AddLibraryTableEntry()
+        command.scope = scope
+
+        if isinstance(entry, LibraryTableEntry):
+            command.entry.CopyFrom(entry.proto)
+        else:
+            command.entry.CopyFrom(entry)
+
+        self._send_library_command(command)
+
+    def update_library_table_entry(
+        self,
+        entry: LibraryTableEntry | library_types_pb2.LibraryTableEntry,
+        scope: LibraryTableScope.ValueType,
+    ) -> None:
+        """Modifies an existing row in a library table, matched by nickname
+
+        :param entry: The new row contents.  Rows cannot be renamed; the nickname only
+            selects the row to modify.
+        :param scope: Which table to modify.  ``LTS_BOTH`` is not valid here.
+        :raise: :class:`LibraryCommandError` if the row was not found or could not be saved.
+        """
+        command = library_commands_pb2.UpdateLibraryTableEntry()
+        command.scope = scope
+
+        if isinstance(entry, LibraryTableEntry):
+            command.entry.CopyFrom(entry.proto)
+        else:
+            command.entry.CopyFrom(entry)
+
+        self._send_library_command(command)
+
+    def delete_library_table_entry(
+        self,
+        type: LibraryType.ValueType,
+        nickname: str,
+        scope: LibraryTableScope.ValueType,
+    ) -> None:
+        """Deletes a row from a library table by nickname
+
+        :param type: The kind of library table containing the row.
+        :param nickname: The nickname of the row to delete.
+        :param scope: Which table to modify.  ``LTS_BOTH`` is not valid here.
+        :raise: :class:`LibraryCommandError` if the row was not found or could not be saved.
+        """
+        command = library_commands_pb2.DeleteLibraryTableEntry()
+        command.type = type
+        command.nickname = nickname
+        command.scope = scope
+        self._send_library_command(command)
+
     def load_all_libraries(
         self,
         types: LibraryType.ValueType | Sequence[LibraryType.ValueType] | None = None,
@@ -633,6 +789,29 @@ class KiCad:
 
         if status.code != LibraryCommandStatus.Code.LCS_OK:
             raise LibraryCommandError(status.error_message, code=status.code)
+
+    def create_library(
+        self,
+        type: LibraryType.ValueType,
+        scope: LibraryTableScope.ValueType,
+        nickname: str,
+    ) -> None:
+        """Creates the library (in the filesystem) for a library table row
+
+        The row must already exist (use :meth:`add_library_table_entry`) and not be
+        disabled.  After creation, use :meth:`create_document` to create items in it.
+
+        :param type: The type of library to create.
+        :param scope: Which table contains the row.  ``LTS_BOTH`` is not valid here.
+        :param nickname: The nickname of the existing table row to create.
+        :raise: :class:`LibraryCommandError` if the library could not be created (for
+            example, if it already exists on disk or the row is not found).
+        """
+        command = library_commands_pb2.CreateLibrary()
+        command.type = type
+        command.scope = scope
+        command.nickname = nickname
+        self._send_library_command(command)
 
     def wait_for_libraries(
         self,
