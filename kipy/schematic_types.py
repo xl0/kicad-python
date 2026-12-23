@@ -2078,6 +2078,14 @@ class SchematicSymbol(Wrapper):
             self._proto.items.extend(child.proto for child in self._unwrapped_items)
             self._items_dirty = False
 
+            # Update children so that references keep working
+            for child, item in zip(self._unwrapped_items, self._proto.items):
+                child._proto = item
+        else:
+            # Refresh children in place
+            for child in self._unwrapped_items:
+                child._pack()
+
     @property
     def proto(self) -> schematic_types_pb2.SchematicSymbol:
         self._pack()

@@ -28,12 +28,13 @@ from kipy.schematic_types import (
     SchematicPin,
     SchematicSymbol,
     SchematicSymbolChild,
+    SchematicSymbolInstance,
     SchematicText,
     SchematicTextBox,
 )
 
 
-def test_symbol_child_round_trip_all_types():
+def test_symbol_child_round_trip_all_types() -> None:
     definition = SchematicSymbol()
     definition.add_item(SchematicPin())
     definition.add_item(SchematicField())
@@ -51,7 +52,7 @@ def test_symbol_child_round_trip_all_types():
     ]
 
 
-def test_symbol_add_item_wraps_concrete_items():
+def test_symbol_add_item_wraps_concrete_items() -> None:
     definition = SchematicSymbol()
     pin = SchematicPin()
     definition.add_item(pin)
@@ -75,13 +76,57 @@ def test_symbol_add_item_wraps_concrete_items():
     assert child.is_private
 
 
-def test_symbol_child_rejects_bare_graphic_shapes():
+def test_symbol_child_rejects_bare_graphic_shapes() -> None:
     definition = SchematicSymbol()
     with pytest.raises(TypeError):
-        definition.add_item(Rectangle.from_coords(Vector2.from_xy(0, 0), Vector2.from_xy(1, 1)))
+        definition.add_item(Rectangle.from_coords(Vector2.from_xy(0, 0), Vector2.from_xy(1, 1)))  # type: ignore
     with pytest.raises(TypeError):
-        definition.add_item(Text())
+        definition.add_item(Text())  # type: ignore
 
     child = SchematicSymbolChild()
     with pytest.raises(TypeError):
-        child.item = Rectangle.from_coords(Vector2.from_xy(0, 0), Vector2.from_xy(1, 1))
+        child.item = Rectangle.from_coords(Vector2.from_xy(0, 0), Vector2.from_xy(1, 1))  # type: ignore
+
+
+def test_symbol_definition_pin_edits_propagate_to_parent_proto() -> None:
+    symbol = SchematicSymbolInstance()
+    pin = SchematicPin()
+    pin.number = "1"
+    pin.name = "original"
+    pin.proto.custom_properties.add(key="example.tag", value="original-value")
+    symbol.definition.add_item(pin, unit=1)
+
+    symbol = SchematicSymbolInstance(proto=symbol.proto)
+    edited = symbol.definition.pins[0]
+    edited.name = "edited"
+    edited.custom_properties[0].value = "updated-value"
+
+    decoded = SchematicSymbolInstance(proto=symbol.proto)
+    pin = decoded.definition.pins[0]
+    assert pin.name == "edited"
+    assert {prop.key: prop.value for prop in pin.custom_properties} == {
+        "example.tag": "updated-value"
+    }
+
+
+def test_symbol_child_edits_after_pack_propagate() -> None:
+    definition = SchematicSymbol()
+    pin = SchematicPin()
+    pin.number = "1"
+    pin.name = "original"
+    definition.add_item(pin)
+    definition.add_item(SchematicPin())
+
+    cached = definition.pins[0]
+    _ = definition.proto
+    cached.name = "edited"
+
+    decoded = SchematicSymbol(proto=definition.proto)
+    assert decoded.pins[0].name == "edited"
+
+
+def test_symbol_proto_read_without_items_access_preserves_children() -> None:
+    definition = SchematicSymbol()
+    definition.add_item(SchematicPin())
+    received = SchematicSymbol(proto=definition.proto)
+    assert len(received.proto.items) == 1
