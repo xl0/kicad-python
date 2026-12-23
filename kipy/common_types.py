@@ -440,6 +440,153 @@ class LibraryStatus(Wrapper):
         return None
 
 
+class LibraryTableEntry(Wrapper):
+    """A single row in a library table (a library)"""
+
+    def __init__(
+        self,
+        proto: types.LibraryTableEntry | None = None,
+        proto_ref: types.LibraryTableEntry | None = None,
+    ) -> None:
+        self._proto = proto_ref if proto_ref is not None else types.LibraryTableEntry()
+
+        if proto is not None:
+            self._proto.CopyFrom(proto)
+
+    def __repr__(self) -> str:
+        return f"LibraryTableEntry({self.nickname!r}, {self.uri!r})"
+
+    @property
+    def nickname(self) -> str:
+        """The library nickname (the first part of a library identifier); unique within a table"""
+        return self._proto.nickname
+
+    @nickname.setter
+    def nickname(self, nickname: str) -> None:
+        self._proto.nickname = nickname
+
+    @property
+    def uri(self) -> str:
+        """The location of the library, in raw form (environment variables are unexpanded)"""
+        return self._proto.uri
+
+    @uri.setter
+    def uri(self, uri: str) -> None:
+        self._proto.uri = uri
+
+    @property
+    def type(self) -> library_types_pb2.LibraryType.ValueType:
+        """The kind of content managed by this library"""
+        return self._proto.type
+
+    @type.setter
+    def type(self, value: library_types_pb2.LibraryType.ValueType) -> None:
+        self._proto.type = value
+
+    @property
+    def scope(self) -> library_types_pb2.LibraryTableScope.ValueType:
+        """Which library table this library belongs to"""
+        return self._proto.scope
+
+    @scope.setter
+    def scope(self, value: library_types_pb2.LibraryTableScope.ValueType) -> None:
+        self._proto.scope = value
+
+    @property
+    def description(self) -> str:
+        """User-editable description; may be empty"""
+        return self._proto.description
+
+    @description.setter
+    def description(self, description: str) -> None:
+        self._proto.description = description
+
+    @property
+    def options(self) -> dict[str, str]:
+        """Plugin-specific options, as set in the library table"""
+        return dict(self._proto.options)
+
+    @options.setter
+    def options(self, options: dict[str, str]) -> None:
+        self._proto.options.clear()
+        self._proto.options.update(options)
+
+    @property
+    def disabled(self) -> bool:
+        """Disabled libraries are not loaded and cannot be queried"""
+        return self._proto.disabled
+
+    @disabled.setter
+    def disabled(self, disabled: bool) -> None:
+        self._proto.disabled = disabled
+
+    @property
+    def hidden(self) -> bool:
+        """Hidden libraries are loaded but are not shown in the library choosers"""
+        return self._proto.hidden
+
+    @hidden.setter
+    def hidden(self, hidden: bool) -> None:
+        self._proto.hidden = hidden
+
+    @property
+    def writable(self) -> bool:
+        """True if the library is writable (system libraries are usually not)"""
+        return self._proto.writable
+
+    @property
+    def plugin_type(self) -> str:
+        """The plugin type string stored in the library table (e.g. ``"KiCad"``)"""
+        return self._proto.plugin_type
+
+    @plugin_type.setter
+    def plugin_type(self, plugin_type: str) -> None:
+        self._proto.plugin_type = plugin_type
+
+
+class LibraryTable:
+    """A library table and its rows, as returned by :meth:`~kipy.kicad.KiCad.get_library_table`"""
+
+    def __init__(
+        self,
+        table: types.LibraryTable,
+        rows: Sequence[LibraryTableEntry] = (),
+    ) -> None:
+        self._proto = table
+        self._rows = list(rows)
+
+    def __repr__(self) -> str:
+        return f"LibraryTable({self.path!r}, rows={len(self._rows)})"
+
+    @property
+    def path(self) -> str:
+        """Full path to the table file; empty when both scopes were queried"""
+        return self._proto.path
+
+    @property
+    def scope(self) -> library_types_pb2.LibraryTableScope.ValueType:
+        """Which scope this table describes"""
+        return self._proto.scope
+
+    @property
+    def valid(self) -> bool:
+        """False if the table could not be parsed; its entries are not available"""
+        return self._proto.valid
+
+    @property
+    def error_message(self) -> str | None:
+        """The parse error if the table is not valid, otherwise ``None``"""
+        if self._proto.HasField("error_message"):
+            return self._proto.error_message
+
+        return None
+
+    @property
+    def rows(self) -> list[LibraryTableEntry]:
+        """The rows of this table"""
+        return list(self._rows)
+
+
 class StrokeAttributes(Wrapper):
     def __init__(
         self,
