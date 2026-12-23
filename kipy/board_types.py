@@ -3004,13 +3004,18 @@ class FootprintVariant(Wrapper):
 class FootprintInstance(BoardItem):
     """Represents a footprint instance on a board"""
 
-    def __init__(self, proto: board_types_pb2.FootprintInstance | None = None) -> None:
+    def __init__(
+        self,
+        proto: board_types_pb2.FootprintInstance | None = None,
+        local_coordinates: bool = True,
+    ) -> None:
         self._proto = board_types_pb2.FootprintInstance()
 
         if proto is not None:
             self._proto.CopyFrom(proto)
 
         self._definition = Footprint(proto_ref=self._proto.definition)
+        self._local_coordinates = local_coordinates
 
     @property
     def proto(self) -> board_types_pb2.FootprintInstance:
@@ -3019,6 +3024,12 @@ class FootprintInstance(BoardItem):
 
     def __repr__(self) -> str:
         return f'FootprintInstance(id="{self.id.value}", pos={self.position}, layer={BoardLayer.Name(self.layer)})'
+
+    def clone(self) -> Self:
+        new_proto = board_types_pb2.FootprintInstance()
+        new_proto.CopyFrom(self.proto)
+        new_proto.ClearField("id")
+        return self.__class__(proto=new_proto, local_coordinates=self._local_coordinates)
 
     @property
     def id(self) -> KIID:
@@ -3030,8 +3041,13 @@ class FootprintInstance(BoardItem):
 
     @position.setter
     def position(self, position: Vector2) -> None:
-        """Changes the footprint position, which will also update the positions of all the
-        contained items since KiCad footprint children are stored with absolute positions"""
+        """Changes the footprint position.
+
+        In KiCad 11 and newer, footprint children are stored with coordinates relative to the
+        footprint library frame (so, position relative to the footprint origin and no rotation).
+        Older KiCad versions store footprint children in absolute (board) coordinates.  When
+        connecting to a KiCad version that does not support the relative coordinate frame,
+        changing the footprint position will also change the position of all of its child items."""
         delta = position - self.position
 
         local_delta = Vector2.from_xy(delta.x, delta.y).rotate(
@@ -3040,6 +3056,10 @@ class FootprintInstance(BoardItem):
 
         self._proto.position.CopyFrom(position.proto)
 
+        if not self._local_coordinates:
+            self._translate_children(delta, local_delta)
+
+    def _translate_children(self, delta: Vector2, local_delta: Vector2) -> None:
         for field in [
             self.reference_field,
             self.value_field,
@@ -3100,10 +3120,24 @@ class FootprintInstance(BoardItem):
 
     @orientation.setter
     def orientation(self, orientation: Angle) -> None:
+        """Changes the footprint orientation.
+
+        In KiCad 11 and newer, footprint children are stored with coordinates relative to the
+        footprint library frame (so, position relative to the footprint origin and no rotation).
+        Older KiCad versions store footprint children in absolute (board) coordinates.  When
+        connecting to a KiCad version that does not support the relative coordinate frame,
+        changing the footprint orientation will also change the position and orientation of all
+        of its child items."""
         normalized = Angle(orientation.proto).normalize180()
         live = self.orientation
         delta = normalized - live
         live.degrees = normalized.degrees
+
+        if not self._local_coordinates:
+            self._rotate_children(delta)
+
+    def _rotate_children(self, delta: Angle) -> None:
+        pivot = self.position
 
         for field in [
             self.reference_field,
@@ -3111,82 +3145,106 @@ class FootprintInstance(BoardItem):
             self.datasheet_field,
             self.description_field,
         ]:
-            field.text.position = field.text.position.rotate(delta, self.position)
+            field.text.position = field.text.position.rotate(delta, pivot)
             field.text.attributes.angle += delta.degrees
 
         updated_items: list[Wrapper] = []
         for item in self.definition.items:
             if isinstance(item, Field):
-                item.text.position = item.text.position.rotate(delta, self.position)
+                item.text.position = item.text.position.rotate(delta, pivot)
                 item.text.attributes.angle += delta.degrees
             elif isinstance(item, Pad):
-                item.position = item.position.rotate(delta, self.position)
+                item.position = item.position.rotate(delta, pivot)
                 item.padstack.angle += delta
             elif isinstance(item, BoardText):
-                item.position = item.position.rotate(delta, self.position)
+                item.position = item.position.rotate(delta, pivot)
                 item.attributes.angle += delta.degrees
             elif isinstance(item, BoardTextBox):
-                item.top_left = item.top_left.rotate(delta, self.position)
-                item.bottom_right = item.bottom_right.rotate(delta, self.position)
+                item.top_left = item.top_left.rotate(delta, pivot)
+                item.bottom_right = item.bottom_right.rotate(delta, pivot)
                 item.attributes.angle += delta.degrees
             elif isinstance(item, Table):
                 for cell in item.cells:
-                    cell.text.top_left = cell.text.top_left.rotate(delta, self.position)
-                    cell.text.bottom_right = cell.text.bottom_right.rotate(delta, self.position)
+                    cell.text.top_left = cell.text.top_left.rotate(delta, pivot)
+                    cell.text.bottom_right = cell.text.bottom_right.rotate(delta, pivot)
                     cell.text.attributes.angle += delta.degrees
             elif isinstance(item, DrillChart):
                 for cell in item.table.cells:
-                    cell.text.top_left = cell.text.top_left.rotate(delta, self.position)
-                    cell.text.bottom_right = cell.text.bottom_right.rotate(delta, self.position)
+                    cell.text.top_left = cell.text.top_left.rotate(delta, pivot)
+                    cell.text.bottom_right = cell.text.bottom_right.rotate(delta, pivot)
                     cell.text.attributes.angle += delta.degrees
             elif isinstance(item, Barcode):
-                item.position = item.position.rotate(delta, self.position)
+                item.position = item.position.rotate(delta, pivot)
                 item.orientation += delta
             elif isinstance(item, ReferenceImage):
-                item.position = item.position.rotate(delta, self.position)
+                item.position = item.position.rotate(delta, pivot)
                 item.transform_origin_offset = item.transform_origin_offset.rotate(
                     delta, Vector2.from_xy(0, 0)
                 )
                 item.orientation += delta
             elif isinstance(item, GridItem):
-                item.position = item.position.rotate(delta, self.position)
+                item.position = item.position.rotate(delta, pivot)
                 item.orientation += delta
             elif isinstance(item, ReferencePoint):
-                item.position = item.position.rotate(delta, self.position)
+                item.position = item.position.rotate(delta, pivot)
             elif isinstance(item, Dimension):
                 dimension = to_concrete_dimension(item)
                 assert dimension
 
                 if isinstance(dimension, (AlignedDimension, OrthogonalDimension, LeaderDimension)):
-                    dimension.start = dimension.start.rotate(delta, self.position)
-                    dimension.end = dimension.end.rotate(delta, self.position)
+                    dimension.start = dimension.start.rotate(delta, pivot)
+                    dimension.end = dimension.end.rotate(delta, pivot)
                 elif isinstance(dimension, RadialDimension):
-                    dimension.center = dimension.center.rotate(delta, self.position)
-                    dimension.radius_point = dimension.radius_point.rotate(delta, self.position)
+                    dimension.center = dimension.center.rotate(delta, pivot)
+                    dimension.radius_point = dimension.radius_point.rotate(delta, pivot)
                 elif isinstance(dimension, CenterDimension):
-                    dimension.center = dimension.center.rotate(delta, self.position)
-                    dimension.end = dimension.end.rotate(delta, self.position)
+                    dimension.center = dimension.center.rotate(delta, pivot)
+                    dimension.end = dimension.end.rotate(delta, pivot)
 
-                dimension.text.position = dimension.text.position.rotate(delta, self.position)
+                dimension.text.position = dimension.text.position.rotate(delta, pivot)
                 dimension.text.attributes.angle += delta.degrees
             elif isinstance(item, Zone):
                 # Zone outlines inside a footprint definition are stored in the footprint's
                 # local coordinate frame but any filled polys are in the board frame
                 for polygons in item.filled_polygons.values():
                     for polygon in polygons:
-                        polygon.rotate(delta, self.position)
+                        polygon.rotate(delta, pivot)
             elif isinstance(item, BoardShape):
                 shape = to_concrete_board_shape(item)
                 assert shape
                 if isinstance(shape, BoardRectangle) and delta.normalize().degrees % 90 != 0:
                     shape = BoardPolygon.from_rectangle(shape)
 
-                shape.rotate(delta, self.position)
+                shape.rotate(delta, pivot)
                 item = shape
 
             updated_items.append(item)
 
         self.definition.items = updated_items
+
+    def _board_coordinate_proto(self) -> board_types_pb2.FootprintInstance:
+        """Returns a message with children in board coordinates for legacy KiCad versions."""
+        if not self._local_coordinates:
+            return self.proto
+
+        position = Vector2.from_xy(self.position.x, self.position.y)
+        orientation = Angle.from_degrees(self.orientation.degrees)
+
+        proto = board_types_pb2.FootprintInstance()
+        proto.CopyFrom(self.proto)
+
+        temp = FootprintInstance(proto=proto, local_coordinates=False)
+        temp._proto.position.x_nm = 0
+        temp._proto.position.y_nm = 0
+        temp._proto.orientation.value_degrees = 0
+
+        if orientation.degrees != 0:
+            temp.orientation = orientation
+
+        if position.x != 0 or position.y != 0:
+            temp.position = position
+
+        return temp.proto
 
     @property
     def layer(self) -> BoardLayer.ValueType:

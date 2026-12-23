@@ -29,7 +29,9 @@ from kipy.proto.common import ApiCapability, ApiRequest, ApiResponse, ApiStatusC
 
 class KiCadClient:
     # Capabilities this version of kicad-python understands and advertises to KiCad.
-    SUPPORTED_CAPABILITIES: ClassVar[frozenset[ApiCapability.ValueType]] = frozenset()
+    SUPPORTED_CAPABILITIES: ClassVar[frozenset[ApiCapability.ValueType]] = frozenset(
+        {ApiCapability.AC_FOOTPRINT_DEFINITION_LOCAL_COORDINATES}
+    )
 
     def __init__(
         self,
@@ -44,18 +46,21 @@ class KiCadClient:
         self._timeout_ms = timeout_ms
         self._connected = False
         self._active_capabilities: set[ApiCapability.ValueType] = set()
+        self._capabilities_negotiated = False
 
     def close(self) -> None:
         if self._connected:
             self._conn.close()
             self._connected = False
         self._active_capabilities.clear()
+        self._capabilities_negotiated = False
 
     def _connect(self) -> None:
         if self._connected:
             self._conn.close()
 
         self._active_capabilities.clear()
+        self._capabilities_negotiated = False
 
         try:
             self._conn: pynng.Req0 = pynng.Req0(
@@ -86,6 +91,17 @@ class KiCadClient:
         """Returns True if the server activated the given capability for the most recent exchange."""
         return capability in self._active_capabilities
 
+    def ensure_capabilities_negotiated(self) -> None:
+        """Exchanges a trivial command if needed so that active_capabilities is known."""
+        if self._capabilities_negotiated:
+            return
+
+        from google.protobuf.empty_pb2 import Empty
+
+        from kipy.proto.common.commands import base_commands_pb2
+
+        self.send(base_commands_pb2.Ping(), Empty)
+
     R = TypeVar("R", bound=Message)
 
     def send(self, command: Message, response_type: type[R]) -> R:
@@ -109,6 +125,7 @@ class KiCadClient:
         except pynng.exceptions.NNGException as e:
             self._connected = False
             self._active_capabilities.clear()
+            self._capabilities_negotiated = False
             raise ConnectionError(f"Failed to send command to KiCad: {e}") from None
 
         try:
@@ -116,12 +133,14 @@ class KiCadClient:
         except pynng.exceptions.NNGException as e:
             self._connected = False
             self._active_capabilities.clear()
+            self._capabilities_negotiated = False
             raise ConnectionError(f"Error receiving reply from KiCad: {e}") from None
 
         reply = ApiResponse()
         reply.ParseFromString(reply_data.bytes)
 
         self._active_capabilities = set(reply.header.active_capabilities)
+        self._capabilities_negotiated = True
 
         if reply.status.status == ApiStatusCode.AS_OK:
             response = response_type()

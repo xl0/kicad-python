@@ -27,6 +27,7 @@ from time import monotonic, sleep
 from typing import Any, Union, cast, overload
 
 from google.protobuf.empty_pb2 import Empty
+from google.protobuf.message import Message
 
 from kipy.board_jobs import (
     Export3DSettings,
@@ -116,6 +117,7 @@ from kipy.proto.board.board_pb2 import (  # noqa
     DielectricModel,
 )
 from kipy.proto.board.board_types_pb2 import BoardLayer
+from kipy.proto.common.capabilities_pb2 import ApiCapability
 from kipy.proto.common.commands import Ping, editor_commands_pb2, project_commands_pb2
 from kipy.proto.common.commands.editor_commands_pb2 import (
     GetItemsResponse,
@@ -1092,6 +1094,17 @@ class Board(EditorCommandsHandler["BoardItem"], VariantsCommandHandler):
         """Converts a packed protobuf message into a concrete board item wrapper"""
         return self._to_concrete_items([unwrap(message)])[0]
 
+    def _message_from_item(self, item: Wrapper) -> Message:
+        if isinstance(item, FootprintInstance):
+            self._kicad.ensure_capabilities_negotiated()
+
+            if not self._kicad.is_capability_active(
+                ApiCapability.AC_FOOTPRINT_DEFINITION_LOCAL_COORDINATES
+            ):
+                return item._board_coordinate_proto()
+
+        return item.proto
+
     def _to_concrete_items(self, items: Sequence[Wrapper]) -> list[BoardItem]:
         items_converted: list[BoardItem] = []
         for it in items:
@@ -1103,6 +1116,10 @@ class Board(EditorCommandsHandler["BoardItem"], VariantsCommandHandler):
                 it = to_concrete_board_shape(cast(BoardShape, it))
             elif isinstance(it, Dimension):
                 it = to_concrete_dimension(cast(Dimension, it))
+            elif isinstance(it, FootprintInstance):
+                it._local_coordinates = self._kicad.is_capability_active(
+                    ApiCapability.AC_FOOTPRINT_DEFINITION_LOCAL_COORDINATES
+                )
 
             items_converted.append(it)
         return items_converted
@@ -1976,4 +1993,4 @@ class Board(EditorCommandsHandler["BoardItem"], VariantsCommandHandler):
         command.layer = layer
 
         response = self._kicad.send(command, PlaceFromLibraryResponse)
-        return cast(FootprintInstance, unwrap(response.item))
+        return cast(FootprintInstance, self._to_concrete_items([unwrap(response.item)])[0])

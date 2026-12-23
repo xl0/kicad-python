@@ -27,6 +27,7 @@ from collections.abc import Iterable, Sequence
 from typing import Any, Generic, TypeVar
 
 from google.protobuf.empty_pb2 import Empty
+from google.protobuf.message import Message
 
 from kipy.client import KiCadClient
 from kipy.common_types import Commit
@@ -54,6 +55,10 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
     def _item_from_message(self, message: Any) -> _ItemT_co:
         """Converts a packed protobuf message into a concrete item wrapper"""
         raise NotImplementedError
+
+    def _message_from_item(self, item: Wrapper) -> Message:
+        """Converts a concrete item wrapper into a protobuf message to send"""
+        return item.proto
 
     def save(self) -> None:
         command = project_commands_pb2.SaveDocument()
@@ -124,9 +129,9 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
         command.header.document.CopyFrom(self._doc)
 
         if isinstance(items, Wrapper):
-            command.items.append(pack_any(items.proto))
+            command.items.append(pack_any(self._message_from_item(items)))
         else:
-            command.items.extend(pack_any(item.proto) for item in items)
+            command.items.extend(pack_any(self._message_from_item(item)) for item in items)
 
         response = self._kicad.send(command, editor_commands_pb2.CreateItemsResponse)
 
@@ -206,9 +211,9 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
         command.header.document.CopyFrom(self._doc)
 
         if isinstance(items, Item):
-            command.items.append(pack_any(items.proto))
+            command.items.append(pack_any(self._message_from_item(items)))
         else:
-            command.items.extend(pack_any(item.proto) for item in items)
+            command.items.extend(pack_any(self._message_from_item(item)) for item in items)
 
         if len(command.items) == 0:
             return []
