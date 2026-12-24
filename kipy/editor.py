@@ -325,7 +325,7 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
 
         A pad or field of a footprint can be updated on its own as :meth:`get_items_by_id` returns
         it, in board coordinates.  One taken from a footprint is in the footprint's coordinates on
-        KiCad 11 and would land in the wrong place: update the footprint instead."""
+        KiCad 11 and is refused: update the footprint instead."""
         command = editor_commands_pb2.UpdateItems()
         command.header.document.CopyFrom(self._doc)
 

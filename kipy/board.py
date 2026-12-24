@@ -1170,6 +1170,25 @@ class Board(EditorCommandsHandler["BoardItem"], VariantsCommandHandler):
 
         return item.proto
 
+    def check_update(self, item: Wrapper) -> None:
+        """Raises an error for a pad, field or other child taken from a footprint: on KiCad 11 it is
+        in the footprint's coordinates, and updated on its own it would land in the wrong place."""
+        if item._in_footprint and self._kicad.is_capability_active(
+            ApiCapability.AC_FOOTPRINT_DEFINITION_LOCAL_COORDINATES
+        ):
+            raise ApiError(
+                f"{item!r} is in the coordinates of its footprint: update the footprint, or read it "
+                "by its id (a field by that of its text)"
+            )
+
+    def update_items(self, items: BoardItem | Sequence[BoardItem]) -> list[BoardItem]:
+        items = [items] if isinstance(items, Wrapper) else list(items)
+
+        for item in items:
+            self.check_update(item)
+
+        return super().update_items(items)
+
     def _to_concrete_items(self, items: Sequence[Wrapper]) -> list[BoardItem]:
         items_converted: list[BoardItem] = []
         for it in items:

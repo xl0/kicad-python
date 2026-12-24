@@ -120,7 +120,7 @@ from kipy.proto.common.types.enums_pb2 import HorizontalAlignment, Units
 from kipy.util import unpack_any
 from kipy.util.board_layer import COPPER_LAYERS, is_copper_layer
 from kipy.util.units import from_mm
-from kipy.wrapper import Item, MutableWrapperSequence, Wrapper
+from kipy.wrapper import Item, MutableWrapperSequence, T, Wrapper
 
 if sys.version_info >= (3, 13):
     from warnings import deprecated
@@ -131,6 +131,12 @@ if sys.version_info >= (3, 11):
     from typing import Self
 else:
     from typing_extensions import Self
+
+
+def _of_footprint(item: T, inside: bool = True) -> T:
+    """Marks an item handed out by a footprint, for :meth:`~kipy.board.Board.check_update`"""
+    item._in_footprint = inside
+    return item
 
 
 class BoardItem(Item):
@@ -887,7 +893,10 @@ def to_concrete_board_shape(shape: BoardShape) -> BoardShape:
         None: None,
     }.get(shape._proto.shape.WhichOneof("geometry"), None)
 
-    return cls(proto_ref=shape._proto) if cls is not None else shape
+    if cls is None:
+        return shape
+
+    return _of_footprint(cls(proto_ref=shape._proto), shape._in_footprint)
 
 
 class BoardText(BoardItem):
@@ -2826,7 +2835,7 @@ class Footprint(Wrapper):
         if proto is not None:
             self._proto.CopyFrom(proto)
 
-        self._unwrapped_items = [unwrap(item) for item in self._proto.items]
+        self._unwrapped_items = [_of_footprint(unwrap(item)) for item in self._proto.items]
 
     def _pack(self) -> None:
         """Packs all items in the footprint into the proto"""
@@ -3273,7 +3282,7 @@ class FootprintInstance(BoardItem):
 
     @property
     def reference_field(self) -> Field:
-        return Field(proto_ref=self._proto.reference_field)
+        return _of_footprint(Field(proto_ref=self._proto.reference_field))
 
     @reference_field.setter
     def reference_field(self, field: Field) -> None:
@@ -3281,7 +3290,7 @@ class FootprintInstance(BoardItem):
 
     @property
     def value_field(self) -> Field:
-        return Field(proto_ref=self._proto.value_field)
+        return _of_footprint(Field(proto_ref=self._proto.value_field))
 
     @value_field.setter
     def value_field(self, field: Field) -> None:
@@ -3289,7 +3298,7 @@ class FootprintInstance(BoardItem):
 
     @property
     def datasheet_field(self) -> Field:
-        return Field(proto_ref=self._proto.datasheet_field)
+        return _of_footprint(Field(proto_ref=self._proto.datasheet_field))
 
     @datasheet_field.setter
     def datasheet_field(self, field: Field) -> None:
@@ -3297,7 +3306,7 @@ class FootprintInstance(BoardItem):
 
     @property
     def description_field(self) -> Field:
-        return Field(proto_ref=self._proto.description_field)
+        return _of_footprint(Field(proto_ref=self._proto.description_field))
 
     @description_field.setter
     def description_field(self, field: Field) -> None:
@@ -4445,7 +4454,10 @@ def to_concrete_dimension(dimension: Dimension) -> Dimension:
         None: None,
     }.get(dimension._proto.WhichOneof("dimension_style"), None)
 
-    return cls(proto_ref=dimension._proto) if cls is not None else dimension
+    if cls is None:
+        return dimension
+
+    return _of_footprint(cls(proto_ref=dimension._proto), dimension._in_footprint)
 
 
 class BoardEditorAppearanceSettings(Wrapper):

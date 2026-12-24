@@ -21,8 +21,18 @@
 
 from __future__ import annotations
 
-from kipy.board_types import BoardLayer, FootprintInstance, Pad, unwrap
+from contextlib import nullcontext
+from copy import deepcopy
+from types import SimpleNamespace
+from typing import cast
+
+import pytest
+
+from kipy.board import Board
+from kipy.board_types import BoardLayer, BoardSegment, FootprintInstance, Pad, unwrap
+from kipy.client import ApiError, KiCadClient
 from kipy.geometry import Angle, Vector2
+from kipy.proto.common.types.base_types_pb2 import DocumentSpecifier
 
 
 def _make_footprint(local_coordinates: bool) -> FootprintInstance:
@@ -68,3 +78,27 @@ def test_local_coordinates_are_converted_for_legacy_servers() -> None:
     assert converted.orientation.value_degrees == 90
     assert isinstance(pads[0], Pad)
     assert pads[0].position == Vector2.from_xy_mm(10, 8)
+
+
+@pytest.mark.parametrize("local", [True, False])
+def test_children_of_a_footprint_are_refused_on_their_own(local: bool) -> None:
+    client = SimpleNamespace(is_capability_active=lambda _: local)
+    board = Board(cast(KiCadClient, client), DocumentSpecifier())
+
+    source = _make_footprint(local_coordinates=True)
+    shape = BoardSegment()
+    shape.end = Vector2.from_xy_mm(1, 0)
+    source.definition.add_item(shape)
+    footprint = FootprintInstance(source.proto)
+
+    for child in (
+        footprint.reference_field,
+        footprint.definition.pads[0],
+        footprint.definition.shapes[0],
+        deepcopy(footprint.definition.pads[0]),
+    ):
+        with pytest.raises(ApiError, match="footprint") if local else nullcontext():
+            board.check_update(child)
+
+    board.check_update(footprint)
+    board.check_update(Pad())

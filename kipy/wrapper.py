@@ -141,6 +141,9 @@ class MutableWrapperSequence(MutableSequence[T]):
 
 
 class Wrapper(ABC):
+    # Set on the children a footprint hands out: they are in the footprint's coordinates
+    _in_footprint = False
+
     def __init__(self, proto: Message | None = None, proto_ref: Message | None = None) -> None:
         pass
 
