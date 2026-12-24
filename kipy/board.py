@@ -232,8 +232,14 @@ class BoardLayerGraphicsDefaults(Wrapper):
 
 
 class BoardStackupDielectricProperties(Wrapper):
-    def __init__(self, proto: board_pb2.BoardStackupDielectricProperties | None = None) -> None:
-        self._proto = board_pb2.BoardStackupDielectricProperties()
+    def __init__(
+        self,
+        proto: board_pb2.BoardStackupDielectricProperties | None = None,
+        proto_ref: board_pb2.BoardStackupDielectricProperties | None = None,
+    ) -> None:
+        self._proto = (
+            proto_ref if proto_ref is not None else board_pb2.BoardStackupDielectricProperties()
+        )
         if proto:
             self._proto.CopyFrom(proto)
 
@@ -312,15 +318,21 @@ class BoardStackupDielectricProperties(Wrapper):
 
 
 class BoardStackupDielectricLayer(Wrapper):
-    def __init__(self, proto: board_pb2.BoardStackupDielectricLayer | None = None) -> None:
-        self._proto = board_pb2.BoardStackupDielectricLayer()
+    def __init__(
+        self,
+        proto: board_pb2.BoardStackupDielectricLayer | None = None,
+        proto_ref: board_pb2.BoardStackupDielectricLayer | None = None,
+    ) -> None:
+        self._proto = (
+            proto_ref if proto_ref is not None else board_pb2.BoardStackupDielectricLayer()
+        )
         if proto:
             self._proto.CopyFrom(proto)
 
     @property
     def layers(self) -> list[BoardStackupDielectricProperties]:
         """Each dielectric layer may be made up of one or more sub-layers with different properties"""
-        return [BoardStackupDielectricProperties(layer) for layer in self._proto.layer]
+        return [BoardStackupDielectricProperties(proto_ref=layer) for layer in self._proto.layer]
 
     @property
     def type(self) -> board_pb2.BoardStackupDielectricType.ValueType:
@@ -340,8 +352,14 @@ class BoardStackupSoldermaskLayer(Wrapper):
 
     .. versionadded:: 0.8.0 (KiCad 10.0.6)"""
 
-    def __init__(self, proto: board_pb2.BoardStackupSoldermaskLayer | None = None) -> None:
-        self._proto = board_pb2.BoardStackupSoldermaskLayer()
+    def __init__(
+        self,
+        proto: board_pb2.BoardStackupSoldermaskLayer | None = None,
+        proto_ref: board_pb2.BoardStackupSoldermaskLayer | None = None,
+    ) -> None:
+        self._proto = (
+            proto_ref if proto_ref is not None else board_pb2.BoardStackupSoldermaskLayer()
+        )
         if proto:
             self._proto.CopyFrom(proto)
 
@@ -383,8 +401,14 @@ class BoardStackupSilkscreenLayer(Wrapper):
 
     .. versionadded:: 0.8.0 (KiCad 10.0.6)"""
 
-    def __init__(self, proto: board_pb2.BoardStackupSilkscreenLayer | None = None) -> None:
-        self._proto = board_pb2.BoardStackupSilkscreenLayer()
+    def __init__(
+        self,
+        proto: board_pb2.BoardStackupSilkscreenLayer | None = None,
+        proto_ref: board_pb2.BoardStackupSilkscreenLayer | None = None,
+    ) -> None:
+        self._proto = (
+            proto_ref if proto_ref is not None else board_pb2.BoardStackupSilkscreenLayer()
+        )
         if proto:
             self._proto.CopyFrom(proto)
 
@@ -398,8 +422,12 @@ class BoardStackupSilkscreenLayer(Wrapper):
 
 
 class BoardStackupLayer(Wrapper):
-    def __init__(self, proto: board_pb2.BoardStackupLayer | None = None) -> None:
-        self._proto = board_pb2.BoardStackupLayer()
+    def __init__(
+        self,
+        proto: board_pb2.BoardStackupLayer | None = None,
+        proto_ref: board_pb2.BoardStackupLayer | None = None,
+    ) -> None:
+        self._proto = proto_ref if proto_ref is not None else board_pb2.BoardStackupLayer()
         if proto:
             self._proto.CopyFrom(proto)
 
@@ -453,7 +481,7 @@ class BoardStackupLayer(Wrapper):
         .. versionadded:: 0.8.0 (KiCad 10.0.6)
         """
         if self._proto.WhichOneof("details") == "dielectric":
-            return BoardStackupDielectricLayer(self._proto.dielectric)
+            return BoardStackupDielectricLayer(proto_ref=self._proto.dielectric)
         return None
 
     @dielectric.setter
@@ -467,7 +495,7 @@ class BoardStackupLayer(Wrapper):
         .. versionadded:: 0.8.0 (KiCad 10.0.6)
         """
         if self._proto.WhichOneof("details") == "soldermask":
-            return BoardStackupSoldermaskLayer(self._proto.soldermask)
+            return BoardStackupSoldermaskLayer(proto_ref=self._proto.soldermask)
         return None
 
     @soldermask.setter
@@ -481,7 +509,7 @@ class BoardStackupLayer(Wrapper):
         .. versionadded:: 0.8.0 (KiCad 10.0.6)
         """
         if self._proto.WhichOneof("details") == "silkscreen":
-            return BoardStackupSilkscreenLayer(self._proto.silkscreen)
+            return BoardStackupSilkscreenLayer(proto_ref=self._proto.silkscreen)
         return None
 
     @silkscreen.setter
@@ -490,11 +518,25 @@ class BoardStackupLayer(Wrapper):
 
     @property
     def color(self) -> Color:
+        """The color as KiCad 10 sends it.  KiCad 11 sends :attr:`layer_color` instead."""
         return Color(self._proto.color)
 
     @color.setter
     def color(self, value: Color) -> None:
         self._proto.color.CopyFrom(value.proto)
+
+    @property
+    def layer_color(self) -> str:
+        """The color as a name ("Green") or a custom value ("#808080C0"); empty if not specified.
+        Setting it replaces :attr:`color`.
+
+        .. versionadded:: 0.x.y (KiCad 11)
+        """
+        return self._proto.layer_color
+
+    @layer_color.setter
+    def layer_color(self, value: str) -> None:
+        self._proto.layer_color = value
 
     @property
     def material_name(self) -> str:
@@ -672,7 +714,7 @@ class BoardStackup(Wrapper):
     @property
     def layers(self) -> list[BoardStackupLayer]:
         """The stackup layers, in order from top to bottom of the board"""
-        return [BoardStackupLayer(layer) for layer in self._proto.layers]
+        return [BoardStackupLayer(proto_ref=layer) for layer in self._proto.layers]
 
 
 class Board(EditorCommandsHandler["BoardItem"], VariantsCommandHandler):
@@ -1450,6 +1492,24 @@ class Board(EditorCommandsHandler["BoardItem"], VariantsCommandHandler):
         """Retrieves the stackup for the board"""
         command = board_commands_pb2.GetBoardStackup()
         command.board.CopyFrom(self._doc)
+        return BoardStackup(
+            self._kicad.send(command, board_commands_pb2.BoardStackupResponse).stackup
+        )
+
+    def update_stackup(self, stackup: BoardStackup) -> BoardStackup:
+        """Replaces the board's physical stackup (layers, thicknesses, materials) with the given
+        one and returns the stackup as KiCad applied it.  Refused while a commit is open.
+
+        Copper layers are enabled or disabled to match.  What is on a layer that goes is deleted,
+        and this cannot be undone.
+
+        A dielectric or solder mask layer has its thickness twice, in ``thickness`` and in its
+        details (the first sub-layer's); KiCad refuses a stackup where they differ.
+
+        .. versionadded:: 0.x.y (KiCad 11)"""
+        command = board_commands_pb2.UpdateBoardStackup()
+        command.board.CopyFrom(self._doc)
+        command.stackup.CopyFrom(stackup.proto)
         return BoardStackup(
             self._kicad.send(command, board_commands_pb2.BoardStackupResponse).stackup
         )
