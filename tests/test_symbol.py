@@ -75,6 +75,12 @@ def test_symbol_add_item_wraps_concrete_items() -> None:
     assert child.unit == 3
     assert child.is_private
 
+    assert child.body_style is None
+    child.body_style = 2
+    assert child.proto.body_style.style == 2
+    child.body_style = None
+    assert child.body_style is None
+
 
 def test_symbol_child_rejects_bare_graphic_shapes() -> None:
     definition = SchematicSymbol()

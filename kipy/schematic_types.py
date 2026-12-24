@@ -1617,6 +1617,18 @@ class SchematicSymbolChild(Wrapper):
             self._proto.ClearField("unit")
 
     @property
+    def body_style(self) -> int | None:
+        """The body style the item belongs to, or None if it is common to all"""
+        return self._proto.body_style.style if self._proto.HasField("body_style") else None
+
+    @body_style.setter
+    def body_style(self, value: int | None) -> None:
+        if value is not None:
+            self._proto.body_style.style = value
+        else:
+            self._proto.ClearField("body_style")
+
+    @property
     def kind(self) -> str | None:
         """The type of the packed item, if valid"""
         if not self._proto.HasField("item") or len(self._proto.item.type_url) == 0:

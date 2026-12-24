@@ -32,6 +32,7 @@ from google.protobuf.message import Message
 from kipy.client import KiCadClient
 from kipy.common_types import Commit
 from kipy.errors import ApiError
+from kipy.geometry import Box2
 from kipy.proto.common.commands import editor_commands_pb2, project_commands_pb2
 from kipy.proto.common.types import KIID, DocumentSpecifier, KiCadObjectType, base_types_pb2
 from kipy.util import pack_any
@@ -176,11 +177,59 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
         response = self._kicad.send(command, editor_commands_pb2.SetHighlightedNetsResponse)
         return response.documents[0].net_names
 
+    def get_highlighted_nets(self) -> Sequence[str]:
+        """The nets the user has highlighted, whatever is selected.  In a schematic it can also be
+        a bus."""
+        command = editor_commands_pb2.GetHighlightedNets()
+        command.header.document.CopyFrom(self._doc)
+        return self._kicad.send(command, editor_commands_pb2.HighlightedNetsResponse).net_names
+
     def get_view(self) -> editor_commands_pb2.EditorViewResponse:
         """What the editor is showing to the user; ``.text`` has it in words"""
         command = editor_commands_pb2.GetEditorView()
         command.document.CopyFrom(self._doc)
         return self._kicad.send(command, editor_commands_pb2.EditorViewResponse)
+
+    def capture_view(self) -> editor_commands_pb2.SnapshotResponse:
+        """A PNG of the canvas as the user sees it, with their selection and highlighting.
+
+        :return: ``path`` of the picture, which KiCad removes when it exits or has written some 20
+            more; its size, and the ``area`` it shows
+        """
+        command = editor_commands_pb2.CaptureView()
+        command.header.document.CopyFrom(self._doc)
+        return self._kicad.send(command, editor_commands_pb2.SnapshotResponse)
+
+    def render_area(
+        self,
+        area: Box2 | None = None,
+        items: Sequence[_ItemT_co] = (),
+        margin: int | None = None,
+        width: int = 0,
+        height: int = 0,
+    ) -> editor_commands_pb2.SnapshotResponse:
+        """A PNG of a part of the document, in the layers and colors the user has made visible,
+        without moving their view.  Of a schematic only the sheet that is open can be drawn.
+
+        :param area: What to draw.  With neither area nor items, the whole board or sheet
+        :param items: Draw their surroundings.  Not together with area
+        :param margin: What to add on each side, in nanometers.  By default nothing for an area,
+            else a part of its size
+        :param width: In pixels.  If only one of width and height is given, the other follows
+        :return: As of :meth:`capture_view`
+        """
+        command = editor_commands_pb2.RenderArea(width=width, height=height)
+        command.header.document.CopyFrom(self._doc)
+        command.items.extend(item.id for item in items)
+
+        if area is not None:
+            command.area.position.CopyFrom(area.pos.proto)
+            command.area.size.CopyFrom(area.size.proto)
+
+        if margin is not None:
+            command.margin.value_nm = margin
+
+        return self._kicad.send(command, editor_commands_pb2.SnapshotResponse)
 
     def drop_commit(self, commit: Commit) -> None:
         """Cancels a commit, discarding any changes made since the commit was opened"""
@@ -310,7 +359,9 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
 
     def remove_items(self, items: _ItemT_co | Sequence[_ItemT_co]) -> None:
         """Deletes one or more items from the document"""
-        self.remove_items_by_id(items.id if isinstance(items, Item) else [item.id for item in items])
+        self.remove_items_by_id(
+            items.id if isinstance(items, Item) else [item.id for item in items]
+        )
 
     def remove_items_by_id(self, items: KIID | Sequence[KIID]) -> None:
         """
@@ -374,6 +425,22 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
             self._item_from_message(item)
             for item in self._kicad.send(command, editor_commands_pb2.SelectionResponse).items
         ]
+
+    def describe_selection(
+        self, detail: editor_commands_pb2.SelectionDetail.ValueType | None = None
+    ) -> str:
+        """What the user has selected and highlighted, in words and in terms of the design: parts
+        with the nets of their pins, nets with their pins and routing.  Empty if it is nothing.
+
+        :param detail: ``SD_BRIEF`` is one line, ``SD_NORMAL`` a few; by default everything
+        """
+        command = editor_commands_pb2.DescribeSelection()
+        command.header.document.CopyFrom(self._doc)
+
+        if detail is not None:
+            command.detail = detail
+
+        return self._kicad.send(command, editor_commands_pb2.DescribeSelectionResponse).text
 
     def add_to_selection(self, items: _ItemT_co | Sequence[_ItemT_co]) -> Sequence[_ItemT_co]:
         """Adds one or more items to the current selection

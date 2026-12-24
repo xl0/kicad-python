@@ -21,7 +21,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from google.protobuf.empty_pb2 import Empty
 
@@ -40,6 +40,7 @@ from kipy.proto.common.commands.editor_commands_pb2 import (
 )
 from kipy.proto.common.commands.library_commands_pb2 import PlaceFromLibraryResponse
 from kipy.proto.common.types import (
+    KIID,
     DocumentSpecifier,
     DocumentType,
     KiCadObjectType,
@@ -92,6 +93,13 @@ from kipy.schematic_types import (
     unwrap,
 )
 from kipy.variants import VariantsCommandHandler
+
+if TYPE_CHECKING:
+    from kipy.proto.schematic import schematic_editing_pb2
+
+
+def _ids(items: SchematicItem | Sequence[SchematicItem]) -> list[KIID]:
+    return [items.id] if isinstance(items, SchematicItem) else [item.id for item in items]
 
 
 class Schematic(EditorCommandsHandler["SchematicItem"], VariantsCommandHandler):
@@ -587,12 +595,102 @@ class Schematic(EditorCommandsHandler["SchematicItem"], VariantsCommandHandler):
         )
         return Schematic(self._kicad, spec)
 
+    # The messages of the following five are imported there: only a KiCad that has these requests has
+    # their file, and the bindings of others are generated without it.  They work on the sheet this
+    # Schematic is bound to, see for_sheet; if none, on the one shown in the editor, or without a
+    # window on the root.
+
+    def move_items(
+        self,
+        items: SchematicItem | Sequence[SchematicItem],
+        offset: Vector2,
+        drag: bool = True,
+        allow_net_changes: bool = False,
+    ) -> schematic_editing_pb2.MoveItemsResponse:
+        """Moves items of a sheet as the editor does: junctions come and go as needed, wires in one
+        line are joined, and a two-pin symbol that lands on a wire is inserted into it.
+
+        :param drag: Wires follow, with right-angled bends, and labels stay on them.  Otherwise the
+            items go alone, and the wires stay behind
+        :param allow_net_changes: Drag even if that connects other pins than before.  If False,
+            nothing is moved then
+        :return: Look at its ``status``: ``MS_NETS_WOULD_CHANGE`` if nothing was moved, with
+            ``net_changes`` that say what would have become of which pin
+        """
+        from kipy.proto.schematic import schematic_editing_pb2
+
+        command = schematic_editing_pb2.MoveItems(
+            mode=schematic_editing_pb2.MM_DRAG if drag else schematic_editing_pb2.MM_MOVE,
+            allow_net_changes=allow_net_changes,
+        )
+        command.header.document.CopyFrom(self._doc)
+        command.offset.CopyFrom(offset.proto)
+        command.items.extend(_ids(items))
+        return self._kicad.send(command, schematic_editing_pb2.MoveItemsResponse)
+
+    def autoplace_fields(
+        self, items: SchematicItem | Sequence[SchematicItem]
+    ) -> list[SchematicItem]:
+        """Places the fields of symbols, sheets and labels as the editor's Autoplace Fields does,
+        those placed by hand too.  Returns the items as they are then."""
+        from kipy.proto.schematic import schematic_editing_pb2
+
+        command = schematic_editing_pb2.AutoplaceFields(items=_ids(items))
+        command.header.document.CopyFrom(self._doc)
+        response = self._kicad.send(command, schematic_editing_pb2.AutoplaceFieldsResponse)
+        return [self._item_from_message(item) for item in response.items]
+
+    def get_item_bounds(
+        self, items: SchematicItem | Sequence[SchematicItem] = ()
+    ) -> Sequence[schematic_editing_pb2.ItemBounds]:
+        """Where items of the sheet are, by default all: body, fields as they are drawn, and pins
+        with the direction in which a wire leaves"""
+        from kipy.proto.schematic import schematic_editing_pb2
+
+        command = schematic_editing_pb2.GetItemBounds(items=_ids(items))
+        command.header.document.CopyFrom(self._doc)
+        return self._kicad.send(command, schematic_editing_pb2.ItemBoundsResponse).items
+
+    def get_text_overlaps(
+        self, items: SchematicItem | Sequence[SchematicItem] = ()
+    ) -> Sequence[schematic_editing_pb2.TextOverlap]:
+        """Text on the sheet that lies on other text or that a line runs through
+
+        :param items: If given, only the overlaps that involve one of them
+        """
+        from kipy.proto.schematic import schematic_editing_pb2
+
+        command = schematic_editing_pb2.GetTextOverlaps(items=_ids(items))
+        command.header.document.CopyFrom(self._doc)
+        return self._kicad.send(command, schematic_editing_pb2.TextOverlapsResponse).overlaps
+
+    def get_item_nets(
+        self, items: SchematicItem | Sequence[SchematicItem] = ()
+    ) -> Sequence[schematic_editing_pb2.ItemNet]:
+        """The nets of wires, labels, pins, sheet pins, junctions and bus entries, by default of
+        all; symbols and sheets stand for their pins.  On all sheets if this Schematic is not
+        bound to one."""
+        from kipy.proto.schematic import schematic_editing_pb2
+
+        command = schematic_editing_pb2.GetItemNets(items=_ids(items))
+        command.header.document.CopyFrom(self._doc)
+        return self._kicad.send(command, schematic_editing_pb2.ItemNetsResponse).items
+
     def get_netlist(
         self,
         types: KiCadObjectType.ValueType | Sequence[KiCadObjectType.ValueType] | None = None,
+        nets: Sequence[str] = (),
     ) -> list[SchematicNet]:
+        """The nets and their items
+
+        :param types: Only items of these types
+        :param nets: Only the nets of these names, such as "GND" or "/power/VIN"
+        """
         command = GetSchematicNetlist()
         command.document.CopyFrom(self._doc)
+
+        if nets:  # an older KiCad doesn't have it
+            command.nets.extend(nets)
 
         if types is not None:
             if isinstance(types, int):
