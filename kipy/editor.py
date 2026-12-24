@@ -212,11 +212,15 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
         from those passed in this call.
 
         Returns the updated items, which may be different from the input items if any updates
-        failed to apply (for example, if any properties were out of range and were clamped)"""
+        failed to apply (for example, if any properties were out of range and were clamped)
+
+        A pad or field of a footprint can be updated on its own as :meth:`get_items_by_id` returns
+        it, in board coordinates.  One taken from a footprint is in the footprint's coordinates on
+        KiCad 11 and would land in the wrong place: update the footprint instead."""
         command = editor_commands_pb2.UpdateItems()
         command.header.document.CopyFrom(self._doc)
 
-        if isinstance(items, Item):
+        if isinstance(items, Wrapper):
             command.items.append(pack_any(self._message_from_item(items)))
         else:
             command.items.extend(pack_any(self._message_from_item(item)) for item in items)

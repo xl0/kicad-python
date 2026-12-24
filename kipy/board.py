@@ -52,6 +52,7 @@ from kipy.board_types import (
     BoardTextBox,
     Constraint,
     Dimension,
+    Field,
     FootprintInstance,
     GridItem,
     Group,
@@ -1157,7 +1158,8 @@ class Board(EditorCommandsHandler["BoardItem"], VariantsCommandHandler):
     def _to_concrete_items(self, items: Sequence[Wrapper]) -> list[BoardItem]:
         items_converted: list[BoardItem] = []
         for it in items:
-            assert isinstance(it, BoardItem)
+            # A footprint's field is not a BoardItem, but can be updated on its own
+            assert isinstance(it, (BoardItem, Field))
 
             if isinstance(it, Group):
                 it._item_resolver = self.get_items_by_id
@@ -1170,7 +1172,7 @@ class Board(EditorCommandsHandler["BoardItem"], VariantsCommandHandler):
                     ApiCapability.AC_FOOTPRINT_DEFINITION_LOCAL_COORDINATES
                 )
 
-            items_converted.append(it)
+            items_converted.append(cast(BoardItem, it))
         return items_converted
 
     def get_items(
