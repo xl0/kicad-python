@@ -529,7 +529,7 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
         .. versionadded:: 0.x.0 (KiCad 11)"""
         command = editor_commands_pb2.GetDocumentModifiedState()
         command.document.CopyFrom(self._doc)
-        return (
-            self._kicad.send(command, editor_commands_pb2.GetDocumentModifiedStateResponse).state
-            == editor_commands_pb2.DocumentModifiedState.DMS_MODIFIED
+        return self._kicad.send(command, editor_commands_pb2.GetDocumentModifiedStateResponse).state in (
+            editor_commands_pb2.DocumentModifiedState.DMS_MODIFIED,
+            editor_commands_pb2.DocumentModifiedState.DMS_CONFLICT,
         )
