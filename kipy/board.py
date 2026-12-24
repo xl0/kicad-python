@@ -1505,12 +1505,13 @@ class Board(EditorCommandsHandler["BoardItem"], VariantsCommandHandler):
             self._kicad.send(command, board_commands_pb2.BoardStackupResponse).stackup
         )
 
-    def update_stackup(self, stackup: BoardStackup) -> BoardStackup:
+    def update_stackup(self, stackup: BoardStackup, delete_items: bool = False) -> BoardStackup:
         """Replaces the board's physical stackup (layers, thicknesses, materials) with the given
         one and returns the stackup as KiCad applied it.  Refused while a commit is open.
 
-        Copper layers are enabled or disabled to match.  What is on a layer that goes is deleted,
-        and this cannot be undone.
+        Copper layers are enabled or disabled to match.  A stackup without a layer that has items
+        on it is refused, unless ``delete_items`` is set: then they are deleted, which cannot be
+        undone.
 
         A dielectric or solder mask layer has its thickness twice, in ``thickness`` and in its
         details (the first sub-layer's); KiCad refuses a stackup where they differ.
@@ -1519,6 +1520,7 @@ class Board(EditorCommandsHandler["BoardItem"], VariantsCommandHandler):
         command = board_commands_pb2.UpdateBoardStackup()
         command.board.CopyFrom(self._doc)
         command.stackup.CopyFrom(stackup.proto)
+        command.delete_items = delete_items
         return BoardStackup(
             self._kicad.send(command, board_commands_pb2.BoardStackupResponse).stackup
         )
