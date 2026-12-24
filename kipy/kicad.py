@@ -71,6 +71,7 @@ from kipy.proto.common.commands import (
 from kipy.proto.common.types import (
     DocumentSpecifier,
     DocumentType,
+    FrameType,
     base_types_pb2,
     library_types_pb2,
 )
@@ -418,6 +419,36 @@ class KiCad:
         self._apply_document_target(command, path, type)
         response = self._client.send(command, project_commands_pb2.OpenDocumentResponse)
         return response.document
+
+    def open_editor(self, frame: FrameType.ValueType) -> DocumentSpecifier:
+        """Opens the schematic, board, symbol or footprint editor's window, or raises the one
+        that is open.  Needs KiCad's project manager; the schematic and board editors load the
+        open project's file, which must exist.
+
+        :param frame: e.g. ``FrameType.FT_PCB_EDITOR``
+        :return: The document the editor has open; empty for the symbol and footprint editors
+
+        .. versionadded:: 0.x.y (KiCad 11)
+        """
+        command = project_commands_pb2.OpenEditor()
+        command.frame = frame
+        response = self._client.send(command, project_commands_pb2.OpenEditorResponse)
+        return response.document
+
+    def close_editor(self, frame: FrameType.ValueType, force: bool = False) -> None:
+        """Closes an editor's window.  Needs KiCad's project manager.
+
+        :param frame: e.g. ``FrameType.FT_PCB_EDITOR``
+        :param force: Discard unsaved changes.  Otherwise KiCad asks the user about them, and the
+            call returns once the user has answered.
+        :raise: :class:`ApiError` if the editor stays open
+
+        .. versionadded:: 0.x.y (KiCad 11)
+        """
+        command = project_commands_pb2.CloseEditor()
+        command.frame = frame
+        command.force = force
+        self._client.send(command, Empty)
 
     def open_library_item(
         self,
