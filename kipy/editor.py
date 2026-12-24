@@ -83,10 +83,16 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
         command.options.include_project = include_project
         self._kicad.send(command, Empty)
 
-    def revert(self) -> None:
-        """Reverts the document to the last saved state"""
+    def revert(self, only_if_unmodified: bool = False) -> None:
+        """Reverts the document to the last saved state
+
+        :param only_if_unmodified: Refuse (:class:`ApiError`, ``AS_BAD_REQUEST``) if the document
+            has unsaved changes.  KiCad checks and reloads in one step.  Added in 0.x.y (KiCad 11);
+            older versions ignore it and discard the changes.
+        """
         command = editor_commands_pb2.RevertDocument()
         command.document.CopyFrom(self._doc)
+        command.only_if_unmodified = only_if_unmodified
         self._kicad.send(command, Empty)
 
     def begin_commit(self) -> Commit:
