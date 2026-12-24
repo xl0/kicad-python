@@ -207,6 +207,16 @@ class ImportNetlistResult(Wrapper):
     def new_footprint_count(self) -> int:
         return self._proto.new_footprint_count
 
+    @property
+    def copper_net_changed_count(self) -> int:
+        """How many tracks, vias, copper shapes and zones are on another net than before"""
+        return self._proto.copper_net_changed_count
+
+    @property
+    def copper_net_lost_count(self) -> int:
+        """How many of those are left without a net"""
+        return self._proto.copper_net_lost_count
+
 
 class BoardLayerGraphicsDefaults(Wrapper):
     """The default properties for graphic items added on a given class of board layer"""

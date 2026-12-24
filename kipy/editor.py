@@ -112,15 +112,73 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
         command.header.document.CopyFrom(self._doc)
         return Commit(self._kicad.send(command, editor_commands_pb2.BeginCommitResponse).id)
 
-    def push_commit(self, commit: Commit, message: str = "") -> None:
+    def push_commit(self, commit: Commit, message: str = "", refill_zones: bool = False) -> None:
         """If a commit is open, pushes the changes to the document and closes the commit.  This
-        will result in a single undo step being added to the undo history."""
+        will result in a single undo step being added to the undo history.
+
+        A commit belongs to the connection it was begun on: KiCad drops it when that is closed.
+
+        :param refill_zones: Boards only: refill the zones the changes touch, in the same undo step
+        """
         command = editor_commands_pb2.EndCommit()
         command.id.CopyFrom(commit.id)
         command.header.document.CopyFrom(self._doc)
         command.action = editor_commands_pb2.CommitAction.CMA_COMMIT
         command.message = message
+        command.refill_zones = refill_zones
         self._kicad.send(command, editor_commands_pb2.EndCommitResponse)
+
+    def undo_commit(self, commit: Commit | str) -> Commit:
+        """Undoes a commit made through the API, if it is still the last change to the document.
+
+        :param commit: The commit, or the message it was pushed with
+        :raises ApiError: If the user or a client has changed the document since, or KiCad runs
+            without a window
+        """
+        command = editor_commands_pb2.UndoCommit()
+        command.header.document.CopyFrom(self._doc)
+        if isinstance(commit, str):
+            command.message = commit
+        else:
+            command.id.CopyFrom(commit.id)
+        return Commit(self._kicad.send(command, editor_commands_pb2.UndoCommitResponse).id)
+
+    def redo_commit(self, commit: Commit | str) -> Commit:
+        """Redoes a commit made through the API, if it is the last one that was undone and nothing
+        has changed since.
+
+        :param commit: The commit, or the message it was pushed with
+        """
+        command = editor_commands_pb2.RedoCommit()
+        command.header.document.CopyFrom(self._doc)
+        if isinstance(commit, str):
+            command.message = commit
+        else:
+            command.id.CopyFrom(commit.id)
+        return Commit(self._kicad.send(command, editor_commands_pb2.RedoCommitResponse).id)
+
+    def get_unsaved_changes(self) -> editor_commands_pb2.UnsavedChangesResponse:
+        """What changed in the document since it was saved, through the API and by the user"""
+        command = editor_commands_pb2.GetUnsavedChanges()
+        command.document.CopyFrom(self._doc)
+        return self._kicad.send(command, editor_commands_pb2.UnsavedChangesResponse)
+
+    def highlight_nets(self, nets: Sequence[str]) -> Sequence[str]:
+        """Highlights nets in this document's editor, and no others; an empty list ends it.
+
+        :return: The nets that are highlighted.  A schematic can show only one.
+        :raises ApiError: If the document has none of the nets
+        """
+        command = editor_commands_pb2.SetHighlightedNets(net_names=nets)
+        command.document.CopyFrom(self._doc)
+        response = self._kicad.send(command, editor_commands_pb2.SetHighlightedNetsResponse)
+        return response.documents[0].net_names
+
+    def get_view(self) -> editor_commands_pb2.EditorViewResponse:
+        """What the editor is showing to the user; ``.text`` has it in words"""
+        command = editor_commands_pb2.GetEditorView()
+        command.document.CopyFrom(self._doc)
+        return self._kicad.send(command, editor_commands_pb2.EditorViewResponse)
 
     def drop_commit(self, commit: Commit) -> None:
         """Cancels a commit, discarding any changes made since the commit was opened"""
@@ -250,13 +308,21 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
 
     def remove_items(self, items: _ItemT_co | Sequence[_ItemT_co]) -> None:
         """Deletes one or more items from the document"""
+        self.remove_items_by_id(items.id if isinstance(items, Item) else [item.id for item in items])
+
+    def remove_items_by_id(self, items: KIID | Sequence[KIID]) -> None:
+        """
+        Deletes one or more items from the document using their unique IDs
+
+        .. versionadded:: 0.4.0
+        """
         command = editor_commands_pb2.DeleteItems()
         command.header.document.CopyFrom(self._doc)
 
-        if isinstance(items, Item):
-            command.item_ids.append(items.id)
+        if isinstance(items, KIID):
+            command.item_ids.append(items)
         else:
-            command.item_ids.extend(item.id for item in items)
+            command.item_ids.extend(items)
 
         if len(command.item_ids) == 0:
             return
@@ -277,25 +343,6 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
                 for item_id, status in failed_items.items()
             )
             raise ApiError(f"Failed to delete items: {failures}")
-
-    def remove_items_by_id(self, items: KIID | Sequence[KIID]) -> None:
-        """
-        Deletes one or more items from the document using their unique IDs
-
-        .. versionadded:: 0.4.0
-        """
-        command = editor_commands_pb2.DeleteItems()
-        command.header.document.CopyFrom(self._doc)
-
-        if isinstance(items, KIID):
-            command.item_ids.append(items)
-        else:
-            command.item_ids.extend(items)
-
-        if len(command.item_ids) == 0:
-            return
-
-        self._kicad.send(command, editor_commands_pb2.DeleteItemsResponse)
 
     def get_as_string(self) -> str:
         """Returns the document as a string in KiCad's native file format"""

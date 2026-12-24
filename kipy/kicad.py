@@ -915,6 +915,21 @@ class KiCad:
 
             time.sleep(interval_ms / 1000.0)
 
+    def highlight_nets(
+        self, nets: Sequence[str]
+    ) -> Sequence[editor_commands_pb2.DocumentHighlight]:
+        """Highlights nets in the board and the schematic that are open, see
+        :meth:`kipy.editor.EditorCommandsHandler.highlight_nets`"""
+        command = editor_commands_pb2.SetHighlightedNets(net_names=nets)
+        return self._client.send(command, editor_commands_pb2.SetHighlightedNetsResponse).documents
+
+    def quit_server(self, force: bool = False) -> None:
+        """Ends a KiCad without a window (``kicad-cli api-server``).
+
+        :param force: Discard unsaved changes, which otherwise are an error
+        """
+        self._client.send(project_commands_pb2.QuitServer(force=force), Empty)
+
     def update_board_from_schematic(
         self,
         settings: ForwardAnnotationSettings | None = None,

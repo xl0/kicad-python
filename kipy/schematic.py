@@ -355,6 +355,15 @@ class Schematic(EditorCommandsHandler["SchematicItem"], VariantsCommandHandler):
         """
         return self._get_items(types, self._spec(sheet_path))
 
+    def get_files(self) -> dict[str, str]:
+        """The contents of the subsheets' files as they would be saved, by path.  The root's are
+        in :meth:`get_as_string`."""
+        command = editor_commands_pb2.SaveDocumentToString(include_subsheets=True)
+        command.document.CopyFrom(self._doc)
+        command.document.ClearField("sheet_path")
+        response = self._kicad.send(command, editor_commands_pb2.SavedDocumentResponse)
+        return {sheet.path: sheet.contents for sheet in response.subsheets}
+
     def iter_sheets(self) -> Iterator[SheetInstance]:
         """Iterates over all sheets in the schematic's hierarchy, depth-first, beginning
         with the root sheet."""
