@@ -125,7 +125,9 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
         command.header.document.CopyFrom(self._doc)
         command.action = editor_commands_pb2.CommitAction.CMA_COMMIT
         command.message = message
-        command.refill_zones = refill_zones
+
+        if refill_zones:  # an older KiCad doesn't have it
+            command.refill_zones = True
         self._kicad.send(command, editor_commands_pb2.EndCommitResponse)
 
     def undo_commit(self, commit: Commit | str) -> Commit:
