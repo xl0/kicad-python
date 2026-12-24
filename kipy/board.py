@@ -80,7 +80,14 @@ from kipy.common_types import (
 from kipy.editor import EditorCommandsHandler
 from kipy.geometry import Angle, Box2, PolygonWithHoles, Vector2
 from kipy.project import NetClass, Project
-from kipy.proto.board import board_commands_pb2, board_jobs_pb2, board_pb2, board_types_pb2
+from kipy.proto.board import (
+    board_commands_pb2,
+    board_jobs_pb2,
+    board_pb2,
+    board_rules_pb2,
+    board_tasks_pb2,
+    board_types_pb2,
+)
 from kipy.proto.board.board_commands_pb2 import (  # noqa
     BoardFlipDirection,
     BoardOriginType,
@@ -1947,6 +1954,40 @@ class Board(EditorCommandsHandler["BoardItem"], VariantsCommandHandler):
                 else:
                     raise
             break
+
+    def run_drc(
+        self,
+        report_all_track_errors: bool = False,
+        test_schematic_parity: bool = False,
+        require_zones_filled: bool = False,
+        poll_interval_seconds: float = 0.2,
+    ) -> Sequence[board_rules_pb2.DrcMarker]:
+        """Runs the design rules check on the board as it stands in KiCad (unsaved edits
+        included) and returns the violations.  Blocks until the check completes, polling
+        its status; KiCad may not answer other requests meanwhile, so long checks need a
+        client timeout to match.
+
+        :param report_all_track_errors: Report all track/via clearance violations instead
+            of one per net.
+        :param test_schematic_parity: Also compare the board with the schematic.
+        :param require_zones_filled: Fail if any zone on the board needs to be refilled.
+        :param poll_interval_seconds: How often to check whether the task has finished.
+        :raises KiCadError: If the task fails or is cancelled.
+
+        .. versionadded:: 0.x.y (KiCad 11)
+        """
+        cmd = board_tasks_pb2.StartDrcTask(
+            board=self._doc,
+            report_all_track_errors=report_all_track_errors,
+            test_schematic_parity=test_schematic_parity,
+            require_zones_filled=require_zones_filled,
+        )
+        return self._kicad.run_task(
+            cmd,
+            board_tasks_pb2.GetDrcTaskResult,
+            board_tasks_pb2.DrcTaskResult,
+            poll_interval_seconds,
+        ).violations
 
     def hit_test(self, item: Item, position: Vector2, tolerance: int = 0) -> bool:
         """Performs a hit test on a board item at a given position"""

@@ -46,7 +46,7 @@ from kipy.proto.common.types import (
     base_types_pb2,
     jobs_pb2,
 )
-from kipy.proto.schematic import schematic_jobs_pb2
+from kipy.proto.schematic import schematic_jobs_pb2, schematic_rules_pb2, schematic_tasks_pb2
 from kipy.proto.schematic.schematic_commands_pb2 import (
     GetSchematicHierarchy,
     GetSchematicNetlist,
@@ -379,6 +379,25 @@ class Schematic(EditorCommandsHandler["SchematicItem"], VariantsCommandHandler):
         .. versionadded:: 0.x.0 (KiCad 11)
         """
         self._focus_on_items(items, self._spec(sheet_path), margin)
+
+    def run_erc(
+        self, poll_interval_seconds: float = 0.2
+    ) -> Sequence[schematic_rules_pb2.ErcMarker]:
+        """Runs the electrical rules check on the schematic as it stands in KiCad (unsaved
+        edits included) and returns the violations.  Blocks until the check completes.
+
+        :param poll_interval_seconds: How often to check whether the task has finished.
+        :raises KiCadError: If the task fails or is cancelled.
+
+        .. versionadded:: 0.x.y (KiCad 11)
+        """
+        cmd = schematic_tasks_pb2.StartErcTask(document=self._doc)
+        return self._kicad.run_task(
+            cmd,
+            schematic_tasks_pb2.GetErcTaskResult,
+            schematic_tasks_pb2.ErcTaskResult,
+            poll_interval_seconds,
+        ).violations
 
     def hit_test(self, item: SchematicItem, position: Vector2, tolerance: int = 0) -> bool:
         """Performs a hit test on a schematic item at a given position."""

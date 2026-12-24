@@ -18,13 +18,15 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
+from collections.abc import Callable
+from time import sleep
 from typing import ClassVar, TypeVar
 
 import pynng
 from google.protobuf.message import Message
 
-from kipy.errors import ApiError, ConnectionError
-from kipy.proto.common import ApiCapability, ApiRequest, ApiResponse, ApiStatusCode
+from kipy.errors import ApiError, ConnectionError, KiCadError
+from kipy.proto.common import ApiCapability, ApiRequest, ApiResponse, ApiStatusCode, tasks_pb2
 
 
 class KiCadClient:
@@ -160,3 +162,29 @@ class KiCadClient:
                 raw_message=reply.status.error_message,
                 code=reply.status.status,
             )
+
+    def run_task(
+        self,
+        start: Message,
+        result: Callable[..., Message],
+        response_type: type[R],
+        poll_interval_seconds: float = 0.2,
+    ) -> R:
+        """Starts a background task with ``start``, polls its status until it is no longer
+        running, and returns the ``response_type`` reply to ``result(token=...)``.  Raises
+        :class:`KiCadError` if the task failed or was cancelled.
+
+        .. versionadded:: 0.x.y (KiCad 11)
+        """
+        token = self.send(start, tasks_pb2.StartTaskResponse).token
+        status = tasks_pb2.GetTaskStatus(token=token)
+        while (
+            state := self.send(status, tasks_pb2.TaskStatusResponse)
+        ).state == tasks_pb2.TS_RUNNING:
+            sleep(poll_interval_seconds)
+        if state.state != tasks_pb2.TS_COMPLETED:
+            raise KiCadError(
+                f"{type(start).__name__} ended in {tasks_pb2.TaskState.Name(state.state)}: "
+                f"{state.error_message}"
+            )
+        return self.send(result(token=token), response_type)
