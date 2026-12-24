@@ -844,6 +844,41 @@ class KiCad:
         command.nickname = nickname
         self._send_library_command(command)
 
+    def save_library_symbol(self, symbol: SchematicSymbol, overwrite: bool = True) -> None:
+        """Adds or replaces ``symbol.proto.id`` (``nickname:name``) in a writable library of the
+        current project's tables and writes the library file; the loaded library is updated too,
+        so no reload is needed.  Derived symbols are refused.
+
+        :raise: :class:`LibraryCommandError` (LCS_NOT_FOUND, LCS_READ_ONLY, LCS_ALREADY_EXISTS
+            when ``overwrite`` is false and the symbol exists, LCS_ERROR)
+
+        .. versionadded:: 0.x.y (KiCad 11)
+        """
+        command = library_commands_pb2.SaveLibraryItem()
+        command.type = LibraryType.LT_SYMBOL
+        command.item.Pack(symbol.proto)
+        command.overwrite = overwrite
+        self._send_library_command(command)
+
+    def delete_library_symbol(self, lib_id: LibraryIdentifier | str) -> None:
+        """Removes a symbol (``nickname:name``) from a writable library and writes the file.
+        Refused while other symbols derive from it.
+
+        :raise: :class:`LibraryCommandError` (LCS_NOT_FOUND, LCS_READ_ONLY, LCS_ERROR)
+
+        .. versionadded:: 0.x.y (KiCad 11)
+        """
+        command = library_commands_pb2.DeleteLibraryItem()
+        command.type = LibraryType.LT_SYMBOL
+
+        if isinstance(lib_id, str):
+            library, _, name = lib_id.partition(":")
+            command.id.library_nickname, command.id.entry_name = library, name
+        else:
+            command.id.CopyFrom(lib_id.proto)
+
+        self._send_library_command(command)
+
     def wait_for_libraries(
         self,
         types: LibraryType.ValueType | Sequence[LibraryType.ValueType] | None = None,
