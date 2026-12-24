@@ -628,6 +628,25 @@ class Schematic(EditorCommandsHandler["SchematicItem"], VariantsCommandHandler):
         command.items.extend(_ids(items))
         return self._kicad.send(command, schematic_editing_pb2.MoveItemsResponse)
 
+    def connect_pins(
+        self, pairs: Sequence[tuple[SchematicItem | KIID, SchematicItem | KIID]]
+    ) -> schematic_editing_pb2.ConnectPinsResponse:
+        """Draws wires between pairs of pins, labels or sheet pins of a sheet: along the grid, round
+        symbols and texts, with junctions where needed.  Pairs given together take account of each
+        other.
+
+        :return: Look at the ``status`` of each of its ``pairs``: one that can't be drawn well is not
+            drawn, and ``message`` says why
+        """
+        from kipy.proto.schematic import schematic_editing_pb2
+
+        command = schematic_editing_pb2.ConnectPins()
+        command.header.document.CopyFrom(self._doc)
+        for pair in pairs:
+            first, second = (end if isinstance(end, KIID) else end.id for end in pair)
+            command.pairs.add(first=first, second=second)
+        return self._kicad.send(command, schematic_editing_pb2.ConnectPinsResponse)
+
     def autoplace_fields(
         self, items: SchematicItem | Sequence[SchematicItem]
     ) -> list[SchematicItem]:
