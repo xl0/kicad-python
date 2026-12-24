@@ -217,6 +217,11 @@ class ImportNetlistResult(Wrapper):
         """How many of those are left without a net"""
         return self._proto.copper_net_lost_count
 
+    @property
+    def commit_id(self) -> KIID:
+        """The import as an undo step.  Its value is empty if nothing changed, or without a window."""
+        return self._proto.commit_id
+
 
 class BoardLayerGraphicsDefaults(Wrapper):
     """The default properties for graphic items added on a given class of board layer"""
@@ -1922,6 +1927,7 @@ class Board(EditorCommandsHandler["BoardItem"], VariantsCommandHandler):
         block: bool = True,
         max_poll_seconds: float = 30.0,
         poll_interval_seconds: float = 0.5,
+        commit_id: KIID | None = None,
     ) -> None:
         """Refills all zones on the board.  If block is True, this function will block until the
         refill operation is complete.  If block is False, this function will return immediately,
@@ -1936,9 +1942,12 @@ class Board(EditorCommandsHandler["BoardItem"], VariantsCommandHandler):
         :param max_poll_seconds: How long to wait (when block is True) for the zone fill to finish.
         :param poll_interval_seconds: How often to check (when block is True) for the fill to have
                                       finished.
+        :param commit_id: A new UUID that the undo step of the fill is to have
         """
         cmd = board_commands_pb2.RefillZones()
         cmd.board.CopyFrom(self._doc)
+        if commit_id is not None:
+            cmd.commit_id.CopyFrom(commit_id)
 
         if isinstance(zones, KIID):
             cmd.zones.append(zones)
