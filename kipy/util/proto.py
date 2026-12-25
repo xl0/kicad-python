@@ -59,6 +59,7 @@ _any_urls = {
     "type.googleapis.com/kiapi.board.types.Footprint": board_types_pb2.Footprint,
     "type.googleapis.com/kiapi.board.types.FootprintInstance": board_types_pb2.FootprintInstance,
     "type.googleapis.com/kiapi.board.types.Footprint3DModel": board_types_pb2.Footprint3DModel,
+    "type.googleapis.com/kiapi.board.types.Body3D": board_types_pb2.Body3D,
     "type.googleapis.com/kiapi.schematic.types.SchematicField": schematic_types_pb2.SchematicField,
     "type.googleapis.com/kiapi.schematic.types.SchematicLine": schematic_types_pb2.SchematicLine,
     "type.googleapis.com/kiapi.schematic.types.Junction": schematic_types_pb2.Junction,

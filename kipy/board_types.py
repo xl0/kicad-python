@@ -2601,6 +2601,30 @@ class FootprintAttributes(Wrapper):
         self._proto.keywords = keywords
 
 
+class Body3D(Wrapper):
+    """A 3D body of a footprint that KiCad makes itself, such as one extruded from its outline.  Kept as
+    it was read; ``proto`` has all of it.
+
+    .. versionadded:: 0.x.y (KiCad 11)"""
+
+    def __init__(
+        self,
+        proto: board_types_pb2.Body3D | None = None,
+        proto_ref: board_types_pb2.Body3D | None = None,
+    ) -> None:
+        self._proto = proto_ref if proto_ref is not None else board_types_pb2.Body3D()
+
+        if proto is not None:
+            self._proto.CopyFrom(proto)
+
+    def __repr__(self) -> str:
+        return f"Body3D(kind={board_types_pb2.Body3DKind.Name(self._proto.kind)})"
+
+    @property
+    def id(self) -> KIID:
+        return self._proto.id
+
+
 class Footprint3DModel(Wrapper):
     """Represents a 3D model associated with a footprint"""
 
@@ -6560,6 +6584,7 @@ _proto_to_object: dict[type[Message], type[Wrapper]] = {
     board_types_pb2.Dimension: Dimension,
     board_types_pb2.Field: Field,
     board_types_pb2.Footprint3DModel: Footprint3DModel,
+    board_types_pb2.Body3D: Body3D,
     board_types_pb2.Footprint: Footprint,
     board_types_pb2.FootprintInstance: FootprintInstance,
     board_types_pb2.Net: Net,
