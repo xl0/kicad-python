@@ -167,6 +167,18 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
         command.document.CopyFrom(self._doc)
         return self._kicad.send(command, editor_commands_pb2.UnsavedChangesResponse)
 
+    def get_changes_since(self, since: str = "") -> editor_commands_pb2.ChangesSinceResponse:
+        """What the user and all clients, this one included, did to the document since an earlier call
+
+        :param since: The ``now`` of that call's result.  Without it the result has only ``now``.
+        :return: If ``complete`` is false, more has happened than ``changes`` tells, or the document
+            was read from its files again: whatever is known of it may be out of date
+        :raises ApiError: Without a window
+        """
+        command = editor_commands_pb2.GetChangesSince(since=since)
+        command.document.CopyFrom(self._doc)
+        return self._kicad.send(command, editor_commands_pb2.ChangesSinceResponse)
+
     def highlight_nets(self, nets: Sequence[str]) -> Sequence[str]:
         """Highlights nets in this document's editor, and no others; an empty list ends it.
 
