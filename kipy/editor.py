@@ -114,13 +114,14 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
         command.header.document.CopyFrom(self._doc)
         return Commit(self._kicad.send(command, editor_commands_pb2.BeginCommitResponse).id)
 
-    def push_commit(self, commit: Commit, message: str = "", refill_zones: bool = False) -> None:
+    def push_commit(self, commit: Commit, message: str = "", refill_zones: bool = False) -> bool:
         """If a commit is open, pushes the changes to the document and closes the commit.  This
         will result in a single undo step being added to the undo history.
 
         A commit belongs to the connection it was begun on: KiCad drops it when that is closed.
 
         :param refill_zones: Boards only: refill the zones the changes touch, in the same undo step
+        :return: with refill_zones, whether zones still wait to be filled, as the user has cancelled that
         """
         command = editor_commands_pb2.EndCommit()
         command.id.CopyFrom(commit.id)
@@ -130,7 +131,7 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
 
         if refill_zones:  # an older KiCad doesn't have it
             command.refill_zones = True
-        self._kicad.send(command, editor_commands_pb2.EndCommitResponse)
+        return self._kicad.send(command, editor_commands_pb2.EndCommitResponse).zones_stale
 
     def undo_commit(self, commit: Commit | str) -> Commit:
         """Undoes a commit made through the API, if it is still the last change to the document.
