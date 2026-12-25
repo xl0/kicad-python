@@ -868,8 +868,42 @@ class KiCad:
 
         .. versionadded:: 0.x.y (KiCad 11)
         """
+        self._delete_library_item(LibraryType.LT_SYMBOL, lib_id)
+
+    def save_library_footprint(self, footprint: Footprint, overwrite: bool = True) -> None:
+        """Adds or replaces ``footprint.id`` (``nickname:name``) in a writable library of the
+        current project's tables and writes its file; the loaded library is updated too, so no
+        reload is needed.  ``footprint`` is one that :meth:`get_library_footprint` read, changed
+        or not, or one made anew: then the reference is ``REF**`` and the value its name, unless
+        it has those fields.  Its items are at the footprint's origin, unturned.  Refused while
+        the footprint editor has unsaved changes to it.
+
+        :raise: :class:`LibraryCommandError` (LCS_NOT_FOUND, LCS_READ_ONLY, LCS_ALREADY_EXISTS
+            when ``overwrite`` is false and the footprint exists, LCS_ERROR)
+
+        .. versionadded:: 0.x.y (KiCad 11)
+        """
+        command = library_commands_pb2.SaveLibraryItem()
+        command.type = LibraryType.LT_FOOTPRINT
+        command.item.Pack(footprint.proto)
+        command.overwrite = overwrite
+        self._send_library_command(command)
+
+    def delete_library_footprint(self, lib_id: LibraryIdentifier | str) -> None:
+        """Removes a footprint (``nickname:name``) from a writable library: its file is deleted.
+        Refused while the footprint editor has unsaved changes to it.
+
+        :raise: :class:`LibraryCommandError` (LCS_NOT_FOUND, LCS_READ_ONLY, LCS_ERROR)
+
+        .. versionadded:: 0.x.y (KiCad 11)
+        """
+        self._delete_library_item(LibraryType.LT_FOOTPRINT, lib_id)
+
+    def _delete_library_item(
+        self, type: LibraryType.ValueType, lib_id: LibraryIdentifier | str
+    ) -> None:
         command = library_commands_pb2.DeleteLibraryItem()
-        command.type = LibraryType.LT_SYMBOL
+        command.type = type
 
         if isinstance(lib_id, str):
             library, _, name = lib_id.partition(":")

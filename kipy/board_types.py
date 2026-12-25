@@ -2948,6 +2948,85 @@ class Footprint(Wrapper):
     def jumpers(self, settings: JumperSettings) -> None:
         self._proto.jumpers.CopyFrom(settings.proto)
 
+    # What follows belongs to a library footprint, as :meth:`~kipy.kicad.KiCad.get_library_footprint`
+    # reads it and :meth:`~kipy.kicad.KiCad.save_library_footprint` writes it.  A footprint on a
+    # board has these in its FootprintInstance, and those count.
+
+    @property
+    def reference_field(self) -> Field:
+        """.. versionadded:: 0.x.y (KiCad 11)"""
+        return Field(proto_ref=self._proto.reference_field)
+
+    @reference_field.setter
+    def reference_field(self, field: Field) -> None:
+        self._proto.reference_field.CopyFrom(field.proto)
+
+    @property
+    def value_field(self) -> Field:
+        """.. versionadded:: 0.x.y (KiCad 11)"""
+        return Field(proto_ref=self._proto.value_field)
+
+    @value_field.setter
+    def value_field(self, field: Field) -> None:
+        self._proto.value_field.CopyFrom(field.proto)
+
+    @property
+    def datasheet_field(self) -> Field:
+        """.. versionadded:: 0.x.y (KiCad 11)"""
+        return Field(proto_ref=self._proto.datasheet_field)
+
+    @datasheet_field.setter
+    def datasheet_field(self, field: Field) -> None:
+        self._proto.datasheet_field.CopyFrom(field.proto)
+
+    @property
+    def description_field(self) -> Field:
+        """.. versionadded:: 0.x.y (KiCad 11)"""
+        return Field(proto_ref=self._proto.description_field)
+
+    @description_field.setter
+    def description_field(self, field: Field) -> None:
+        self._proto.description_field.CopyFrom(field.proto)
+
+    @property
+    def attributes(self) -> FootprintAttributes:
+        """Description and keywords, and of a library footprint all attributes
+
+        .. versionadded:: 0.x.y (KiCad 11)"""
+        return FootprintAttributes(proto_ref=self._proto.attributes)
+
+    @property
+    def overrides(self) -> FootprintDesignRuleOverrides:
+        """.. versionadded:: 0.x.y (KiCad 11)"""
+        return FootprintDesignRuleOverrides(proto_ref=self._proto.overrides)
+
+    @overrides.setter
+    def overrides(self, value: FootprintDesignRuleOverrides) -> None:
+        self._proto.overrides.CopyFrom(value.proto)
+
+    @property
+    def locked(self) -> bool:
+        """.. versionadded:: 0.x.y (KiCad 11)"""
+        return self._proto.locked == LockedState.LS_LOCKED
+
+    @locked.setter
+    def locked(self, locked: bool) -> None:
+        self._proto.locked = LockedState.LS_LOCKED if locked else LockedState.LS_UNLOCKED
+
+    @property
+    def embedded_files(self) -> EmbeddedFiles | None:
+        """.. versionadded:: 0.x.y (KiCad 11)"""
+        if self._proto.HasField("embedded_files"):
+            return EmbeddedFiles(proto_ref=self._proto.embedded_files)
+        return None
+
+    @embedded_files.setter
+    def embedded_files(self, files: EmbeddedFiles | None) -> None:
+        if files is not None:
+            self._proto.embedded_files.CopyFrom(files.proto)
+        else:
+            self._proto.ClearField("embedded_files")
+
 
 class FootprintVariant(Wrapper):
     """Per-variant data for a footprint instance
