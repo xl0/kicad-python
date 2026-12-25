@@ -136,6 +136,10 @@ else:
 def _of_footprint(item: T, inside: bool = True) -> T:
     """Marks an item handed out by a footprint, for :meth:`~kipy.board.Board.check_update`"""
     item._in_footprint = inside
+
+    if inside:
+        item._as_read = None  # It was read as a part of the footprint
+
     return item
 
 
@@ -896,7 +900,9 @@ def to_concrete_board_shape(shape: BoardShape) -> BoardShape:
     if cls is None:
         return shape
 
-    return _of_footprint(cls(proto_ref=shape._proto), shape._in_footprint)
+    concrete = _of_footprint(cls(proto_ref=shape._proto), shape._in_footprint)
+    concrete._as_read = shape._as_read
+    return concrete
 
 
 class BoardText(BoardItem):
@@ -4457,7 +4463,9 @@ def to_concrete_dimension(dimension: Dimension) -> Dimension:
     if cls is None:
         return dimension
 
-    return _of_footprint(cls(proto_ref=dimension._proto), dimension._in_footprint)
+    concrete = _of_footprint(cls(proto_ref=dimension._proto), dimension._in_footprint)
+    concrete._as_read = dimension._as_read
+    return concrete
 
 
 class BoardEditorAppearanceSettings(Wrapper):
@@ -6498,4 +6506,6 @@ def unwrap(message: Any) -> Wrapper:
     concrete = unpack_any(message)
     wrapper = _proto_to_object.get(type(concrete), None)
     assert wrapper is not None
-    return wrapper(proto=concrete)
+    item = wrapper(proto=concrete)
+    item._as_read = message
+    return item

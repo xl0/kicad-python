@@ -144,6 +144,10 @@ class Wrapper(ABC):
     # Set on the children a footprint hands out: they are in the footprint's coordinates
     _in_footprint = False
 
+    # The packed message an item was read from, whatever was done to the item since: for
+    # EditorCommandsHandler.as_read().  None for a new one, and for one read as a part of another
+    _as_read: Any = None
+
     def __init__(self, proto: Message | None = None, proto_ref: Message | None = None) -> None:
         pass
 

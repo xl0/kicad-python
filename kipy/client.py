@@ -70,6 +70,9 @@ class KiCadClient:
                 block_on_dial=True,
                 send_timeout=self._timeout_ms,
                 recv_timeout=self._timeout_ms,
+                # By default nng sends a request again after 60 s without an answer, and a KiCad that
+                # was only slow would do the edit twice
+                resend_time=-1,
             )
             self._connected = True
         except pynng.exceptions.NNGException as e:
@@ -136,6 +139,13 @@ class KiCadClient:
             self._connected = False
             self._active_capabilities.clear()
             self._capabilities_negotiated = False
+
+            if isinstance(e, pynng.exceptions.Timeout):
+                raise ConnectionError(
+                    f"No reply from KiCad within {self._timeout_ms / 1000:g} s: it may still be working "
+                    f"on this {type(command).__name__}, or do it later"
+                ) from None
+
             raise ConnectionError(f"Error receiving reply from KiCad: {e}") from None
 
         reply = ApiResponse()

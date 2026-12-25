@@ -23,6 +23,7 @@
 from __future__ import annotations
 
 import pathlib
+import uuid
 from collections.abc import Iterable, Sequence
 from typing import Any, Generic, TypeVar
 
@@ -239,15 +240,85 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
         command.action = editor_commands_pb2.CommitAction.CMA_DROP
         self._kicad.send(command, editor_commands_pb2.EndCommitResponse)
 
-    def create_items(self, items: Wrapper | Iterable[Wrapper]) -> list[_ItemT_co]:
+    def apply_edits(
+        self,
+        edits: Sequence[Message],
+        message: str = "",
+        as_read: Iterable[editor_commands_pb2.ItemsAsRead] = (),
+        refill_zones: bool = False,
+        allow_new_nets: bool = False,
+        id: KIID | None = None,
+        unchanged_since: str = "",
+    ) -> editor_commands_pb2.ApplyEditsResponse:
+        """Makes several edits in one request: all of them, as one undo step, or none.  Nobody else
+        can change anything in between, so there is no need for :meth:`begin_commit`.
+
+        .. versionadded:: 0.x.y (KiCad 11)
+
+        :param edits: What ``create_command``, ``update_command``, ``remove_command``,
+            ``move_command`` and so on return, in the order in which to do it.  Created items keep
+            the ids they have here, so that a later edit can name them
+        :param as_read: Items the edits rely on, see :meth:`as_read`.  If one of them was changed
+            or deleted since, nothing is done
+        :param refill_zones: Boards only: refill the zones the changes touch, in the same undo step
+        :param allow_new_nets: Boards only: make the nets that items name and the board doesn't have.
+            Otherwise nothing is done then
+        :param id: The id of the undo step, by default a new one.  If no answer came, call this again
+            with the same id: edits that KiCad has made already are not made twice
+        :param unchanged_since: Boards only: a :meth:`revision`.  If anything on the board was changed
+            since, new items included, nothing is done
+        :return: Look at its ``status``.  Only with ``AES_OK`` and ``AES_ALREADY_APPLIED`` the edits
+            were made; ``message`` and more say why not.  ``responses`` has that to each edit
+        """
+        command = editor_commands_pb2.ApplyEdits(
+            message=message,
+            refill_zones=refill_zones,
+            allow_new_nets=allow_new_nets,
+            unchanged_since=unchanged_since,
+        )
+        command.header.document.CopyFrom(self._doc)
+        command.id.value = id.value if id is not None else str(uuid.uuid4())
+        command.as_read.extend(as_read)
+        command.edits.extend(pack_any(edit) for edit in edits)
+        return self._kicad.send(command, editor_commands_pb2.ApplyEditsResponse)
+
+    def as_read(self, items: Iterable[Wrapper]) -> editor_commands_pb2.ItemsAsRead:
+        """Items of this document, or of the sheet it is bound to, as KiCad gave them, whatever was
+        done to these objects since: for :meth:`apply_edits`.  Not for new ones, nor for parts of
+        others: for a pad, name its footprint."""
+        message = editor_commands_pb2.ItemsAsRead()
+        message.header.document.CopyFrom(self._doc)
+
+        for item in items:
+            if item._as_read is None:
+                raise ValueError(f"{item!r} was not read from KiCad on its own")
+
+            message.items.append(item._as_read)
+
+        return message
+
+    def create_command(self, items: Iterable[Wrapper]) -> editor_commands_pb2.CreateItems:
+        """What :meth:`create_items` sends, for :meth:`apply_edits`"""
         command = editor_commands_pb2.CreateItems()
         command.header.document.CopyFrom(self._doc)
+        command.items.extend(pack_any(self._message_from_item(item)) for item in items)
+        return command
 
-        if isinstance(items, Wrapper):
-            command.items.append(pack_any(self._message_from_item(items)))
-        else:
-            command.items.extend(pack_any(self._message_from_item(item)) for item in items)
+    def update_command(self, items: Iterable[Wrapper]) -> editor_commands_pb2.UpdateItems:
+        """What :meth:`update_items` sends, for :meth:`apply_edits`"""
+        command = editor_commands_pb2.UpdateItems()
+        command.header.document.CopyFrom(self._doc)
+        command.items.extend(pack_any(self._message_from_item(item)) for item in items)
+        return command
 
+    def remove_command(self, items: Iterable[KIID]) -> editor_commands_pb2.DeleteItems:
+        """What :meth:`remove_items_by_id` sends, for :meth:`apply_edits`"""
+        command = editor_commands_pb2.DeleteItems(item_ids=items)
+        command.header.document.CopyFrom(self._doc)
+        return command
+
+    def create_items(self, items: Wrapper | Iterable[Wrapper]) -> list[_ItemT_co]:
+        command = self.create_command([items] if isinstance(items, Wrapper) else items)
         response = self._kicad.send(command, editor_commands_pb2.CreateItemsResponse)
 
         if response.status != base_types_pb2.ItemRequestStatus.IRS_OK:
@@ -326,13 +397,7 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
         A pad or field of a footprint can be updated on its own as :meth:`get_items_by_id` returns
         it, in board coordinates.  One taken from a footprint is in the footprint's coordinates on
         KiCad 11 and is refused: update the footprint instead."""
-        command = editor_commands_pb2.UpdateItems()
-        command.header.document.CopyFrom(self._doc)
-
-        if isinstance(items, Wrapper):
-            command.items.append(pack_any(self._message_from_item(items)))
-        else:
-            command.items.extend(pack_any(self._message_from_item(item)) for item in items)
+        command = self.update_command([items] if isinstance(items, Wrapper) else items)
 
         if len(command.items) == 0:
             return []
@@ -369,13 +434,7 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
 
         .. versionadded:: 0.4.0
         """
-        command = editor_commands_pb2.DeleteItems()
-        command.header.document.CopyFrom(self._doc)
-
-        if isinstance(items, KIID):
-            command.item_ids.append(items)
-        else:
-            command.item_ids.extend(items)
+        command = self.remove_command([items] if isinstance(items, KIID) else items)
 
         if len(command.item_ids) == 0:
             return
@@ -521,6 +580,18 @@ class EditorCommandsHandler(Generic[_ItemT_co]):
             command.margin.value_nm = margin
 
         self._kicad.send(command, Empty)
+
+    def revision(self) -> str:
+        """Another text after every change of an item, net, net class or rule of a board, empty for
+        other documents: ask for it before reading the board, for ``unchanged_since`` of
+        :meth:`apply_edits`.  At times it changes without a change.
+
+        .. versionadded:: 0.x.y (KiCad 11)"""
+        command = editor_commands_pb2.GetDocumentModifiedState()
+        command.document.CopyFrom(self._doc)
+        return self._kicad.send(
+            command, editor_commands_pb2.GetDocumentModifiedStateResponse
+        ).revision
 
     def is_document_modified(self) -> bool:
         """Returns true if this document has been modified (either interactively or by the API)

@@ -95,7 +95,12 @@ from kipy.schematic_types import (
 from kipy.variants import VariantsCommandHandler
 
 if TYPE_CHECKING:
+    from typing import TypeAlias
+
     from kipy.proto.schematic import schematic_editing_pb2
+
+    # What connect_pins() joins
+    _End: TypeAlias = "SchematicItem | KIID | tuple[SchematicItem | KIID, str]"
 
 
 def _ids(items: SchematicItem | Sequence[SchematicItem]) -> list[KIID]:
@@ -595,10 +600,62 @@ class Schematic(EditorCommandsHandler["SchematicItem"], VariantsCommandHandler):
         )
         return Schematic(self._kicad, spec)
 
-    # The messages of the following five are imported there: only a KiCad that has these requests has
+    # The messages of the following are imported there: only a KiCad that has these requests has
     # their file, and the bindings of others are generated without it.  They work on the sheet this
     # Schematic is bound to, see for_sheet; if none, on the one shown in the editor, or without a
     # window on the root.
+
+    def move_command(
+        self,
+        items: SchematicItem | Sequence[SchematicItem],
+        offset: Vector2,
+        drag: bool = True,
+        allow_net_changes: bool = False,
+    ) -> schematic_editing_pb2.MoveItems:
+        """What :meth:`move_items` sends, for :meth:`apply_edits`"""
+        from kipy.proto.schematic import schematic_editing_pb2
+
+        command = schematic_editing_pb2.MoveItems(
+            items=_ids(items),
+            offset=offset.proto,
+            mode=schematic_editing_pb2.MM_DRAG if drag else schematic_editing_pb2.MM_MOVE,
+            allow_net_changes=allow_net_changes,
+        )
+        command.header.document.CopyFrom(self._doc)
+        return command
+
+    def connect_command(
+        self, pairs: Sequence[tuple[_End, _End]]
+    ) -> schematic_editing_pb2.ConnectPins:
+        """What :meth:`connect_pins` sends, for :meth:`apply_edits`"""
+        from kipy.proto.schematic import schematic_editing_pb2
+
+        command = schematic_editing_pb2.ConnectPins()
+        command.header.document.CopyFrom(self._doc)
+
+        for ends in pairs:
+            pair = command.pairs.add()
+
+            for name, end in zip(("first", "second"), ends):
+                if isinstance(end, tuple):
+                    symbol, number = end
+                    pin = getattr(pair, f"{name}_pin")
+                    pin.symbol.CopyFrom(symbol if isinstance(symbol, KIID) else symbol.id)
+                    pin.number = number
+                else:
+                    getattr(pair, name).CopyFrom(end if isinstance(end, KIID) else end.id)
+
+        return command
+
+    def autoplace_command(
+        self, items: SchematicItem | Sequence[SchematicItem]
+    ) -> schematic_editing_pb2.AutoplaceFields:
+        """What :meth:`autoplace_fields` sends, for :meth:`apply_edits`"""
+        from kipy.proto.schematic import schematic_editing_pb2
+
+        command = schematic_editing_pb2.AutoplaceFields(items=_ids(items))
+        command.header.document.CopyFrom(self._doc)
+        return command
 
     def move_items(
         self,
@@ -619,33 +676,26 @@ class Schematic(EditorCommandsHandler["SchematicItem"], VariantsCommandHandler):
         """
         from kipy.proto.schematic import schematic_editing_pb2
 
-        command = schematic_editing_pb2.MoveItems(
-            mode=schematic_editing_pb2.MM_DRAG if drag else schematic_editing_pb2.MM_MOVE,
-            allow_net_changes=allow_net_changes,
-        )
-        command.header.document.CopyFrom(self._doc)
-        command.offset.CopyFrom(offset.proto)
-        command.items.extend(_ids(items))
+        command = self.move_command(items, offset, drag, allow_net_changes)
         return self._kicad.send(command, schematic_editing_pb2.MoveItemsResponse)
 
     def connect_pins(
-        self, pairs: Sequence[tuple[SchematicItem | KIID, SchematicItem | KIID]]
+        self, pairs: Sequence[tuple[_End, _End]]
     ) -> schematic_editing_pb2.ConnectPinsResponse:
         """Draws wires between pairs of pins, labels or sheet pins of a sheet: along the grid, round
         symbols and texts, with junctions where needed.  Pairs given together take account of each
         other.
 
+        :param pairs: Each end is such an item or its id, or for a pin ``(symbol or its id, pin
+            number)``.  The pins of a symbol get new ids when it is created or its sheet loaded
         :return: Look at the ``status`` of each of its ``pairs``: one that can't be drawn well is not
             drawn, and ``message`` says why
         """
         from kipy.proto.schematic import schematic_editing_pb2
 
-        command = schematic_editing_pb2.ConnectPins()
-        command.header.document.CopyFrom(self._doc)
-        for pair in pairs:
-            first, second = (end if isinstance(end, KIID) else end.id for end in pair)
-            command.pairs.add(first=first, second=second)
-        return self._kicad.send(command, schematic_editing_pb2.ConnectPinsResponse)
+        return self._kicad.send(
+            self.connect_command(pairs), schematic_editing_pb2.ConnectPinsResponse
+        )
 
     def autoplace_fields(
         self, items: SchematicItem | Sequence[SchematicItem]
@@ -654,9 +704,9 @@ class Schematic(EditorCommandsHandler["SchematicItem"], VariantsCommandHandler):
         those placed by hand too.  Returns the items as they are then."""
         from kipy.proto.schematic import schematic_editing_pb2
 
-        command = schematic_editing_pb2.AutoplaceFields(items=_ids(items))
-        command.header.document.CopyFrom(self._doc)
-        response = self._kicad.send(command, schematic_editing_pb2.AutoplaceFieldsResponse)
+        response = self._kicad.send(
+            self.autoplace_command(items), schematic_editing_pb2.AutoplaceFieldsResponse
+        )
         return [self._item_from_message(item) for item in response.items]
 
     def get_item_bounds(

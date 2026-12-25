@@ -1181,13 +1181,13 @@ class Board(EditorCommandsHandler["BoardItem"], VariantsCommandHandler):
                 "by its id (a field by that of its text)"
             )
 
-    def update_items(self, items: BoardItem | Sequence[BoardItem]) -> list[BoardItem]:
-        items = [items] if isinstance(items, Wrapper) else list(items)
+    def update_command(self, items: Iterable[Wrapper]) -> editor_commands_pb2.UpdateItems:
+        items = list(items)
 
         for item in items:
             self.check_update(item)
 
-        return super().update_items(items)
+        return super().update_command(items)
 
     def _to_concrete_items(self, items: Sequence[Wrapper]) -> list[BoardItem]:
         items_converted: list[BoardItem] = []
@@ -1421,6 +1421,16 @@ class Board(EditorCommandsHandler["BoardItem"], VariantsCommandHandler):
             cast(Group, item) for item in self.get_items(types=[KiCadObjectType.KOT_PCB_GROUP])
         ]
 
+    def flip_command(
+        self,
+        items: Iterable[KIID],
+        direction: board_commands_pb2.BoardFlipDirection.ValueType = BoardFlipDirection.BFD_LEFT_RIGHT,
+    ) -> board_commands_pb2.FlipItems:
+        """What :meth:`flip_items_by_id` sends, for :meth:`apply_edits`"""
+        command = board_commands_pb2.FlipItems(items=items, direction=direction)
+        command.header.document.CopyFrom(self._doc)
+        return command
+
     def flip_items(
         self,
         items: BoardItem | Sequence[BoardItem],
@@ -1437,16 +1447,8 @@ class Board(EditorCommandsHandler["BoardItem"], VariantsCommandHandler):
                           ``BFD_TOP_BOTTOM`` (mirror around the X axis)
 
         .. versionadded:: 0.8.0 (KiCad 10.0.6)"""
-        command = board_commands_pb2.FlipItems()
-        command.header.document.CopyFrom(self._doc)
-        command.direction = direction
-
-        if isinstance(items, BoardItem):
-            items = [items]
-        else:
-            items = list(items)
-
-        command.items.extend([item.id for item in items])
+        items = [items] if isinstance(items, BoardItem) else list(items)
+        command = self.flip_command([item.id for item in items], direction)
 
         if len(command.items) == 0:
             return []
@@ -1478,14 +1480,7 @@ class Board(EditorCommandsHandler["BoardItem"], VariantsCommandHandler):
                           ``BFD_TOP_BOTTOM`` (mirror around the X axis)
 
         .. versionadded:: 0.8.0 (KiCad 10.0.6)"""
-        command = board_commands_pb2.FlipItems()
-        command.header.document.CopyFrom(self._doc)
-        command.direction = direction
-
-        if isinstance(items, KIID):
-            command.items.append(items)
-        else:
-            command.items.extend(items)
+        command = self.flip_command([items] if isinstance(items, KIID) else items, direction)
 
         if len(command.items) == 0:
             return []

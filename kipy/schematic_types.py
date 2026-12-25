@@ -59,7 +59,7 @@ from kipy.proto.schematic.schematic_types_pb2 import (
     SheetSide,
     TableStrokeMode,
 )
-from kipy.util import unpack_any
+from kipy.util import pack_any, unpack_any
 from kipy.wrapper import Item, MutableWrapperSequence, Wrapper
 
 
@@ -1253,7 +1253,13 @@ class SheetSymbol(SchematicItem):
 
     @property
     def pins(self) -> MutableWrapperSequence[SheetPin]:
-        return MutableWrapperSequence(self._proto.pins, SheetPin)
+        return MutableWrapperSequence(self._proto.pins, SheetPin, self._read_with_sheet)
+
+    def _read_with_sheet(self, pin: SheetPin) -> SheetPin:
+        if self._as_read is not None:
+            pins = unpack_any(self._as_read).pins
+            pin._as_read = next((pack_any(p) for p in pins if p.id == pin.id), None)
+        return pin
 
     @pins.setter
     def pins(self, value: Sequence[SheetPin]) -> None:
@@ -3225,4 +3231,6 @@ def unwrap(message: Any) -> Wrapper:
     concrete = unpack_any(message)
     wrapper = _proto_to_object.get(type(concrete), None)
     assert wrapper is not None
-    return wrapper(proto=concrete)
+    item = wrapper(proto=concrete)
+    item._as_read = message
+    return item
