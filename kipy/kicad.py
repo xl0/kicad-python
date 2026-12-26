@@ -420,18 +420,23 @@ class KiCad:
         response = self._client.send(command, project_commands_pb2.OpenDocumentResponse)
         return response.document
 
-    def open_editor(self, frame: FrameType.ValueType) -> DocumentSpecifier:
-        """Opens the schematic, board, symbol or footprint editor's window, or raises the one
-        that is open.  Needs KiCad's project manager; the schematic and board editors load the
-        open project's file, which must exist.
+    def open_editor(
+        self, frame: FrameType.ValueType, to_front: bool = False
+    ) -> DocumentSpecifier:
+        """Opens the schematic, board, symbol or footprint editor's window, unless it is open.
+        Needs KiCad's project manager; the schematic and board editors load the open project's
+        file, which must exist.
 
         :param frame: e.g. ``FrameType.FT_PCB_EDITOR``
+        :param to_front: Bring the window to the front and give it the keyboard, also one that is
+            open.  Otherwise the user keeps the window they work in
         :return: The document the editor has open; empty for the symbol and footprint editors
 
         .. versionadded:: 0.x.y (KiCad 11)
         """
         command = project_commands_pb2.OpenEditor()
         command.frame = frame
+        command.to_front = to_front
         response = self._client.send(command, project_commands_pb2.OpenEditorResponse)
         return response.document
 
